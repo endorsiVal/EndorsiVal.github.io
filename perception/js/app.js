@@ -1,6 +1,7 @@
 import { BrainViewer, renderTimelineSvg } from './brainViewer.js';
 import {
   analyzePortraitLocally,
+  applyObserverProfile,
   buildComparisonFromResults,
   warmupPerceptionModels,
   classifyHaloTier,
@@ -17,9 +18,16 @@ const IS_STATIC_MODE =
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 42; // r=42 -> 263.89
 const MAX_MULTISHOT_FILES = 12;
+const OBSERVER_SELECT_IDS = [
+  'single-observer-select',
+  'res-observer-select',
+  'compare-observer-select',
+  'multi-res-observer-select',
+];
 
 const state = {
   mode: 'single',
+  observerProfileId: 'typical',
   meshData: null,
   meshPromise: null,
   singleViewer: null,
@@ -121,6 +129,58 @@ function setMode(mode) {
     if (isSingle && state.singleViewer) state.singleViewer._handleResize();
     if (!isSingle && state.compareViewer) state.compareViewer._handleResize();
   });
+}
+
+function syncObserverSelectors(profileId) {
+  for (const id of OBSERVER_SELECT_IDS) {
+    const el = $(id);
+    if (el && el.value !== profileId) el.value = profileId;
+  }
+}
+
+function updateObserverNoteUI(result) {
+  const noteEl = $('res-observer-note');
+  if (!noteEl) return;
+  const obs = result?.observer_profile;
+  if (!obs || obs.id === 'typical') {
+    noteEl.textContent =
+      'Population-average stimulus-response model (PSA001 N = 11,570 across 41 countries).';
+    return;
+  }
+  const cite = obs.citation ? ` · ${obs.citation}` : '';
+  const summary = obs.halo_summary || `Calibrated ${obs.short_label || obs.label} cortical perception weights.`;
+  noteEl.textContent = `${summary}${cite}`;
+}
+
+async function handleObserverProfileChange(profileId) {
+  const nextId = profileId || 'typical';
+  state.observerProfileId = nextId;
+  syncObserverSelectors(nextId);
+
+  const hasSingle = Boolean(state.currentSingleResult?.base_signals);
+  const hasMulti = state.multiRanked.length >= 2 && state.multiRanked.some((s) => s.result?.base_signals);
+  if (!hasSingle && !hasMulti) return;
+
+  try {
+    const mesh = await getBrainMesh();
+    if (hasSingle) {
+      const reprojected = await applyObserverProfile(state.currentSingleResult, mesh, nextId);
+      await renderSingleResults(reprojected, state.currentPortraitSrc, { preserveScroll: true });
+    }
+    if (hasMulti) {
+      const updated = await Promise.all(
+        state.multiRanked.map(async (item) => ({
+          ...item,
+          result: item.result?.base_signals
+            ? await applyObserverProfile(item.result, mesh, nextId)
+            : item.result,
+        }))
+      );
+      await renderMultishotResults(updated, [], { preserveScroll: true });
+    }
+  } catch (err) {
+    console.error('Failed to re-project observer brain perspective:', err);
+  }
 }
 
 function setupDropzone(dropzoneEl, inputEl, onFileSelected) {
@@ -360,11 +420,16 @@ async function runSingleUploadAnalysis() {
     let result;
     if (IS_STATIC_MODE) {
       const mesh = await getBrainMesh();
-      result = await analyzePortraitLocally(state.singleFile, mesh, (snap) => {
-        $('single-progress-stage').textContent = snap.message || 'Analyzing photo...';
-        $('single-progress-pct').textContent = `${snap.progress}%`;
-        $('single-progress-fill').style.width = `${snap.progress}%`;
-      });
+      result = await analyzePortraitLocally(
+        state.singleFile,
+        mesh,
+        (snap) => {
+          $('single-progress-stage').textContent = snap.message || 'Analyzing photo...';
+          $('single-progress-pct').textContent = `${snap.progress}%`;
+          $('single-progress-fill').style.width = `${snap.progress}%`;
+        },
+        state.observerProfileId
+      );
     } else {
       const form = new FormData();
       form.append('image', state.singleFile);
@@ -421,12 +486,17 @@ async function runMultishotAnalysis() {
       try {
         let result;
         if (IS_STATIC_MODE) {
-          result = await analyzePortraitLocally(item.file, mesh, (snap) => {
-            const overall = Math.min(99, Math.round(basePct + (snap.progress / 100) * spanPct));
-            $('compare-progress-stage').textContent = `Photo ${i + 1} of ${total} (${item.name}) · ${snap.message || 'Analyzing...'}`;
-            $('compare-progress-pct').textContent = `${overall}%`;
-            $('compare-progress-fill').style.width = `${overall}%`;
-          });
+          result = await analyzePortraitLocally(
+            item.file,
+            mesh,
+            (snap) => {
+              const overall = Math.min(99, Math.round(basePct + (snap.progress / 100) * spanPct));
+              $('compare-progress-stage').textContent = `Photo ${i + 1} of ${total} (${item.name}) · ${snap.message || 'Analyzing...'}`;
+              $('compare-progress-pct').textContent = `${overall}%`;
+              $('compare-progress-fill').style.width = `${overall}%`;
+            },
+            state.observerProfileId
+          );
         } else {
           const form = new FormData();
           form.append('image', item.file);
@@ -591,10 +661,15 @@ function activateBenefitSpotlight(benKey) {
   syncSingleLayerUI('benefit', null, null, activeKey);
 }
 
-async function renderSingleResults(result, portraitSrc) {
+async function renderSingleResults(result, portraitSrc, { preserveScroll = false } = {}) {
   state.currentSingleResult = result;
   state.currentPortraitSrc = portraitSrc;
   state.shareBrainSnapshot = null;
+
+  const activeObsId = result.observer_profile?.id || state.observerProfileId || 'typical';
+  state.observerProfileId = activeObsId;
+  syncObserverSelectors(activeObsId);
+  updateObserverNoteUI(result);
 
   const section = $('single-results');
   section.classList.remove('hidden');
@@ -645,7 +720,8 @@ async function renderSingleResults(result, portraitSrc) {
 
   const cvM = result.cv_analysis?.metrics || {};
   const vitScore = result.cv_analysis?.subscores?.facial_vitality;
-  const yawDeg = cvM.head_yaw_deg !== undefined ? `${cvM.head_yaw_deg >= 0 ? '+' : ''}${Number(cvM.head_yaw_deg).toFixed(0)}° yaw` : 'Front';
+  const yawRounded = cvM.head_yaw_deg !== undefined ? (Math.round(Number(cvM.head_yaw_deg)) || 0) : null;
+  const yawDeg = yawRounded !== null ? `${yawRounded > 0 ? '+' : ''}${yawRounded}° yaw` : 'Front';
   $('res-pose-vitality').textContent = vitScore !== undefined ? `${yawDeg} · ${Math.round(vitScore)}` : yawDeg;
 
   const warnings = result.cv_analysis?.warnings || [];
@@ -681,11 +757,12 @@ async function renderSingleResults(result, portraitSrc) {
       },
     });
   }
+  const targetLayer = preserveScroll ? (state.viewLayer || 'emotion') : 'emotion';
   resetWaveUi();
   requestAnimationFrame(() => state.singleViewer._handleResize());
   $('single-node-threshold').value = '0';
   state.singleViewer.setNodeThreshold(0);
-  state.singleViewer.setViewLayer('emotion');
+  state.singleViewer.setViewLayer(targetLayer);
   state.singleViewer.setRenderMode(state.renderSingle);
   state.singleViewer.setTractsVisible(state.tractsSingle);
   state.singleViewer.setActivations(
@@ -830,8 +907,10 @@ async function renderSingleResults(result, portraitSrc) {
     });
   });
 
-  syncSingleLayerUI('emotion', null, null, null);
-  syncCameraPresetBtn('single-cam-controls', 'lateral_r');
+  syncSingleLayerUI(targetLayer, null, null, null);
+  if (!preserveScroll) {
+    syncCameraPresetBtn('single-cam-controls', 'lateral_r');
+  }
 
   // Render High-ROI Upgrade Tips with Estimated Lift Badges
   $('single-tips-grid').innerHTML = (result.tips || [])
@@ -852,9 +931,11 @@ async function renderSingleResults(result, portraitSrc) {
     )
     .join('');
 
-  requestAnimationFrame(() => {
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  if (!preserveScroll) {
+    requestAnimationFrame(() => {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 }
 
 function summarizeShotCue(result) {
@@ -1417,7 +1498,7 @@ async function updateMultishotPairComparison(idxA, idxB) {
     .join('');
 }
 
-async function renderMultishotResults(items, skipped = []) {
+async function renderMultishotResults(items, skipped = [], { preserveScroll = false } = {}) {
   const section = $('compare-results');
   section.classList.remove('hidden');
 
@@ -1440,9 +1521,15 @@ async function renderMultishotResults(items, skipped = []) {
   const worst = ranked[0];
   const best = ranked[ranked.length - 1];
   const spread = best.result.score_10 - worst.result.score_10;
+  const activeObs = best.result?.observer_profile;
+  const obsSuffix =
+    activeObs && activeObs.id && activeObs.id !== 'typical'
+      ? ` · ${activeObs.short_label} brain`
+      : '';
+  syncObserverSelectors(activeObs?.id || state.observerProfileId || 'typical');
   $('multi-spread-pill').textContent = `Spread: +${spread.toFixed(1)} pts · ${worst.result.score_10.toFixed(1)} → ${best.result.score_10.toFixed(1)}`;
   $('multi-graph-caption').textContent =
-    `${ranked.length} photos ordered worst → best · Click any photo to compare it directly against ${best.label}`;
+    `${ranked.length} photos ordered worst → best${obsSuffix} · Click any photo to compare it directly against ${best.label}`;
 
   // Populate Shot A / Shot B dropdowns
   const optionsHtml = ranked
@@ -1457,9 +1544,11 @@ async function renderMultishotResults(items, skipped = []) {
 
   renderMultiScorecard();
   await updateMultishotPairComparison(0, ranked.length - 1);
-  requestAnimationFrame(() => {
-    section.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
+  if (!preserveScroll) {
+    requestAnimationFrame(() => {
+      section.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  }
 }
 
 function setupMultishotControls() {
@@ -1519,7 +1608,11 @@ async function loadSamplesManifest() {
           : `/api/samples/${encodeURIComponent(sid)}`;
         const resp = await fetch(sampleUrl);
         if (resp.ok) {
-          const data = await resp.json();
+          let data = await resp.json();
+          if (state.observerProfileId !== 'typical' && data.base_signals) {
+            const mesh = await getBrainMesh();
+            data = await applyObserverProfile(data, mesh, state.observerProfileId);
+          }
           dismissSharedEmbed(true);
           await renderSingleResults(data, sampleMeta.image_url);
         }
@@ -1528,6 +1621,11 @@ async function loadSamplesManifest() {
 
     // Build Multishot Benchmark Presets (All 6 Shots, 4-Shot Lighting & Style, plus 2-shot sets)
     const sampleById = Object.fromEntries((manifest.single || []).map((s) => [s.id, s]));
+    const fmtPairDelta = (aId, bId) => {
+      const da = Number(sampleById[bId]?.score_10) - Number(sampleById[aId]?.score_10);
+      if (!Number.isFinite(da)) return '2 shots';
+      return `${da >= 0 ? '+' : ''}${da.toFixed(1)}`;
+    };
     const multiPresets = [];
     if ((manifest.single || []).length >= 4) {
       multiPresets.push({
@@ -1553,7 +1651,7 @@ async function loadSamplesManifest() {
         id: 'lighting_framing',
         label: 'Lighting & Angle Shift',
         thumb: sampleById.pair1_b_golden.image_url,
-        badge: '+3.7',
+        badge: fmtPairDelta('pair1_a_harsh', 'pair1_b_golden'),
         ids: ['pair1_a_harsh', 'pair1_b_golden'],
       });
     }
@@ -1562,7 +1660,7 @@ async function loadSamplesManifest() {
         id: 'styling_presentation',
         label: 'Styling & Grooming Shift',
         thumb: sampleById.pair2_b_styled.image_url,
-        badge: '+3.9',
+        badge: fmtPairDelta('pair2_a_casual', 'pair2_b_styled'),
         ids: ['pair2_a_casual', 'pair2_b_styled'],
       });
     }
@@ -1588,6 +1686,7 @@ async function loadSamplesManifest() {
         btn.classList.add('active');
         state.activeCompareSetId = setId;
 
+        const mesh = state.observerProfileId !== 'typical' ? await getBrainMesh() : null;
         const loaded = await Promise.all(
           preset.ids.map(async (sid) => {
             const meta = sampleById[sid];
@@ -1596,7 +1695,10 @@ async function loadSamplesManifest() {
               : `/api/samples/${encodeURIComponent(sid)}`;
             const resp = await fetch(url);
             if (!resp.ok) return null;
-            const result = await resp.json();
+            let result = await resp.json();
+            if (mesh && result.base_signals) {
+              result = await applyObserverProfile(result, mesh, state.observerProfileId);
+            }
             return {
               id: sid,
               label: meta?.label || sid,
@@ -1897,6 +1999,13 @@ async function renderSharedEmbed(data) {
   if (!sec || !data) return;
   state.sharedEmbedData = data;
   sec.classList.remove('hidden');
+
+  const subBrandEl = sec.querySelector('.shared-brand-sub');
+  if (subBrandEl) {
+    subBrandEl.textContent = data.observer_label
+      ? `${data.observer_label} perception simulation`
+      : 'Simulate brain perception of your appearance';
+  }
 
   const bodyEl = sec.querySelector('.shared-embed-body');
   const portCol = $('shared-portrait-col');
@@ -2214,6 +2323,13 @@ function init() {
 
   $('single-analyze-btn').addEventListener('click', runSingleUploadAnalysis);
   $('compare-analyze-btn').addEventListener('click', runMultishotAnalysis);
+
+  for (const selId of OBSERVER_SELECT_IDS) {
+    $(selId)?.addEventListener('change', (e) => {
+      handleObserverProfileChange(e.target.value);
+    });
+  }
+  syncObserverSelectors(state.observerProfileId);
 
   setupCameraButtons('single-cam-controls', () => state.singleViewer);
   setupCameraButtons('compare-cam-controls', () => state.compareViewer);

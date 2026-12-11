@@ -138,7 +138,9 @@ async function compressPortraitThumbnail(portraitSrc, maxW = 120, maxH = 150) {
  */
 export async function buildShareUrl({ result, portraitSrc, sampleId = null, includePhoto = true }) {
   const baseUrl = `${window.location.origin}${window.location.pathname}`;
-  if (sampleId && includePhoto) {
+  const obs = result?.observer_profile;
+  const isCustomObs = Boolean(obs && obs.id && obs.id !== 'typical');
+  if (sampleId && includePhoto && !isCustomObs) {
     const token = toBase64Url(JSON.stringify({ v: 1, sid: String(sampleId) }));
     return `${baseUrl}#share=${token}`;
   }
@@ -152,6 +154,9 @@ export async function buildShareUrl({ result, portraitSrc, sampleId = null, incl
     l: Math.round(Number(result.treatment_lift_pct || 0)),
     e: eArr,
   };
+  if (isCustomObs && obs.short_label) {
+    payload.o = String(obs.short_label).slice(0, 36);
+  }
 
   if (includePhoto && portraitSrc) {
     try {
@@ -204,12 +209,18 @@ export function parseShareHash(hashStr = window.location.hash) {
       portraitSrc = parsed.img;
     }
 
+    const observerLabel =
+      typeof parsed.o === 'string' && parsed.o.trim().length > 0
+        ? parsed.o.trim().slice(0, 36)
+        : null;
+
     return {
       kind: 'custom',
       score_10: Number(score10.toFixed(1)),
       halo_tier: tier,
       treatment_lift_pct: liftPct,
       emotion_map: emotionMap,
+      observer_label: observerLabel,
       portraitSrc,
     };
   } catch (_err) {
@@ -476,14 +487,19 @@ export async function renderShareEmbedCard(canvas, { portraitSrc, result, brainS
   ctx.stroke();
   ctx.restore();
 
-  // 2. Concise Top Brand Header: "PERCEPTION" + "Simulate brain perception of your appearance"
+  // 2. Concise Top Brand Header: "PERCEPTION" + subtitle / active observer perspective
   ctx.fillStyle = '#ffffff';
   ctx.font = '600 25px "Source Sans 3", -apple-system, BlinkMacSystemFont, sans-serif';
   ctx.fillText('P E R C E P T I O N', 64, 82);
 
+  const obsProf = result?.observer_profile;
+  const headerSub =
+    obsProf && obsProf.id && obsProf.id !== 'typical' && obsProf.short_label
+      ? `${obsProf.short_label} perception simulation`
+      : 'Simulate brain perception of your appearance';
   ctx.fillStyle = 'rgba(230, 238, 255, 0.72)';
   ctx.font = '400 17px "Source Sans 3", -apple-system, BlinkMacSystemFont, sans-serif';
-  ctx.fillText('Simulate brain perception of your appearance', 330, 81);
+  ctx.fillText(headerSub, 330, 81);
 
   ctx.fillStyle = 'rgba(208, 219, 240, 0.48)';
   ctx.font = '500 15px "JetBrains Mono", monospace';

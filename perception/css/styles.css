@@ -365,7 +365,7 @@ body {
 
 /* Magnetic Optical Liquid-Glass Upload Box */
 .upload-panel {
-  max-width: 680px;
+  max-width: 740px;
   margin: 0 auto;
   padding: 15px;
   transition: transform 0.3s var(--ease-fluid), box-shadow 0.3s var(--ease-fluid);
@@ -434,7 +434,7 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 12px;
   margin-top: 14px;
   padding: 12px 14px;
   border-radius: 14px;
@@ -445,13 +445,19 @@ body {
 .preview-meta {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 11px;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.preview-meta > div {
   min-width: 0;
 }
 
 .preview-thumb {
-  width: 54px;
-  height: 54px;
+  width: 50px;
+  height: 50px;
+  flex-shrink: 0;
   border-radius: 12px;
   object-fit: cover;
   border: 1px solid rgba(255, 255, 255, 0.45);
@@ -468,8 +474,105 @@ body {
 }
 
 .preview-sub {
-  font-size: 0.78rem;
+  font-size: 0.77rem;
   color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.action-controls-group {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
+  justify-content: flex-end;
+}
+
+.observer-select {
+  appearance: none;
+  -webkit-appearance: none;
+  background: rgba(14, 19, 30, 0.86)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23d0dbf0' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E")
+    no-repeat right 11px center;
+  color: #f4f7ff;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: var(--radius-sm);
+  padding: 10px 30px 10px 11px;
+  font-family: var(--font-sans);
+  font-size: 0.81rem;
+  font-weight: 500;
+  line-height: 1.25;
+  cursor: pointer;
+  width: 204px;
+  max-width: 215px;
+  text-overflow: ellipsis;
+  transition: border-color 0.2s var(--ease-fluid), background-color 0.2s var(--ease-fluid), box-shadow 0.2s;
+}
+
+.observer-select:hover {
+  border-color: rgba(255, 255, 255, 0.48);
+  background-color: rgba(20, 27, 42, 0.94);
+}
+
+.observer-select:focus {
+  outline: none;
+  border-color: var(--accent-teal);
+  box-shadow: 0 0 0 2px rgba(78, 226, 207, 0.22);
+}
+
+.observer-select option,
+.observer-select optgroup {
+  background-color: #101521;
+  color: #f4f7ff;
+}
+
+.observer-select-compact {
+  padding: 6px 30px 6px 11px;
+  font-size: 0.79rem;
+  min-width: 170px;
+  max-width: 224px;
+  border-radius: 10px;
+}
+
+.observer-perspective-bar {
+  padding: 10px 13px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.observer-bar-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.observer-bar-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--accent-teal);
+  white-space: nowrap;
+}
+
+.observer-bar-note {
+  margin: 0;
+  font-size: 0.75rem;
+  line-height: 1.38;
+  color: var(--ink-muted);
+}
+
+.multi-graph-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
 }
 
 .primary-cta {
@@ -3191,6 +3294,32 @@ body {
   .preview-stage {
     flex-direction: column;
     align-items: stretch;
+  }
+  .action-controls-group {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .action-controls-group > .observer-select,
+  .action-controls-group > .primary-cta {
+    width: 100%;
+    max-width: none;
+    text-align: center;
+  }
+  .observer-bar-top {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .observer-select-compact {
+    width: 100%;
+    max-width: none;
+  }
+  .multi-graph-head-right {
+    width: 100%;
+  }
+  .multi-graph-head-right > .observer-select-compact {
+    flex: 1 1 180px;
   }
   .share-actions-row {
     flex-direction: column;
