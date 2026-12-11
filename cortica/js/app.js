@@ -1,5 +1,9 @@
 import { BrainViewer, renderTimelineSvg } from './brainViewer.js';
-import { analyzePortraitLocally, comparePortraitsLocally } from './localAnalyzer.js';
+import {
+  analyzePortraitLocally,
+  comparePortraitsLocally,
+  warmupCorticaModels,
+} from './localAnalyzer.js';
 
 const IS_STATIC_MODE =
   document.querySelector('meta[name="cortica-mode"]')?.content === 'static';
@@ -54,7 +58,7 @@ function formatOrdinal(val) {
 }
 
 function scoreToScalePct(score10) {
-  return Math.max(2, Math.min(98, ((Number(score10) - 3.5) / (9.8 - 3.5)) * 100));
+  return Math.max(2, Math.min(98, ((Number(score10) - 1.5) / (9.6 - 1.5)) * 100));
 }
 
 const LUMINOUS_DARK_HEX = {
@@ -231,11 +235,11 @@ async function runSingleUploadAnalysis() {
   const card = $('single-progress-card');
   btn.disabled = true;
   card.classList.remove('hidden');
-  $('single-progress-stage').textContent = IS_STATIC_MODE ? 'Preparing on-device audit...' : 'Uploading portrait...';
+  $('single-progress-stage').textContent = IS_STATIC_MODE ? 'Initializing Cortica Neural Engine...' : 'Uploading portrait...';
   $('single-progress-pct').textContent = '5%';
   $('single-progress-fill').style.width = '5%';
   $('single-progress-note').textContent = IS_STATIC_MODE
-    ? 'Measuring lighting symmetry, ocular clarity, and projecting onto 20,484 fsaverage5 vertices privately in your browser.'
+    ? 'Running 478-landmark 3D FaceLandmarker, person segmentation, MobileNetV3 encoding, and 20,484-vertex TRIBE v2 cortical projection privately on-device.'
     : 'Running MediaPipe 3D pose, V-JEPA2 face-cropped visual encoding, and 20,484-vertex TRIBE v2 cortical transformer.';
 
   let failed = false;
@@ -267,7 +271,7 @@ async function runSingleUploadAnalysis() {
     await renderSingleResults(result, state.singleObjectUrl);
   } catch (err) {
     failed = true;
-    $('single-progress-stage').textContent = 'Analysis error';
+    $('single-progress-stage').textContent = 'Portrait validation error';
     $('single-progress-note').textContent = err.message;
   } finally {
     btn.disabled = false;
@@ -283,11 +287,11 @@ async function runCompareUploadAnalysis() {
   const card = $('compare-progress-card');
   btn.disabled = true;
   card.classList.remove('hidden');
-  $('compare-progress-stage').textContent = IS_STATIC_MODE ? 'Comparing Look A vs Look B on-device...' : 'Uploading Look A & Look B...';
+  $('compare-progress-stage').textContent = IS_STATIC_MODE ? 'Running Cortica A/B Neural Contrast...' : 'Uploading Look A & Look B...';
   $('compare-progress-pct').textContent = '5%';
   $('compare-progress-fill').style.width = '5%';
   $('compare-progress-note').textContent = IS_STATIC_MODE
-    ? 'Measuring optical contrast shifts and projecting 20,484-vertex Δ BOLD response in your browser.'
+    ? 'Running 478-landmark 3D face analysis, MobileNetV3 encoding, and 20,484-vertex Δ BOLD contrast (B − A) privately on-device.'
     : 'Computing canonical face-cropped V-JEPA2 representations and TRIBE v2 cortical contrast (B − A).';
 
   let failed = false;
@@ -1249,6 +1253,7 @@ function init() {
   setupModal();
 
   getBrainMesh().catch(() => {});
+  if (IS_STATIC_MODE) warmupCorticaModels();
   loadSamplesManifest();
 }
 

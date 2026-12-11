@@ -116,7 +116,7 @@
               <img id="single-preview-img" class="preview-thumb" alt="Uploaded portrait preview" />
               <div>
                 <div class="preview-name" id="single-preview-name">portrait.jpg</div>
-                <div class="preview-sub" id="single-preview-size">Ready for standardized TRIBE v2 inference</div>
+                <div class="preview-sub" id="single-preview-size">Ready for 478-landmark 3D &amp; TRIBE v2 cortical audit</div>
               </div>
             </div>
             <button type="button" class="primary-cta" id="single-analyze-btn">
@@ -125,17 +125,17 @@
           </div>
 
           <p class="privacy-note">
-            Privacy-first: portraits are processed transiently in memory and never stored.
+            100% on-device WebAssembly neural inference: portraits never leave your browser.
           </p>
         </div>
 
-        <!-- Instant Precomputed Real-Model Samples -->
+        <!-- Instant Calibrated Benchmark Samples -->
         <div class="sample-strip" id="single-sample-strip">
-          <p class="sample-strip-label">Or inspect real TRIBE v2 sample portraits instantly</p>
+          <p class="sample-strip-label">Or inspect calibrated benchmark portraits instantly</p>
           <div class="sample-chips" id="single-sample-chips"></div>
         </div>
 
-        <!-- Live SSE Progress Card -->
+        <!-- Live Progress Card -->
         <div class="progress-card glass-surface hidden" id="single-progress-card" aria-live="polite">
           <div class="progress-header">
             <span id="single-progress-stage">Initializing cortical simulation...</span>
@@ -145,7 +145,7 @@
             <div class="progress-fill" id="single-progress-fill"></div>
           </div>
           <p class="progress-stage-note" id="single-progress-note">
-            Running MediaPipe 3D pose, V-JEPA2 face-cropped visual encoding, and 20,484-vertex TRIBE v2 cortical transformer.
+            Running 478-landmark 3D FaceLandmarker, person segmentation, MobileNetV3 encoding, and 20,484-vertex TRIBE v2 cortical projection.
           </p>
         </div>
 
@@ -554,7 +554,7 @@
       <!-- Scientific Transparency & License Footer -->
       <footer class="transparency-card glass-surface-soft">
         <p class="transparency-text">
-          <strong>Scientific Transparency:</strong> Cortical maps reflect simulated population-average fMRI BOLD activity from Meta FAIR’s <strong>TRIBE v2</strong> (1,000+ hours of fMRI across 720 subjects), paired with skin-tone-inclusive facial biomarkers and halo-effect social-impression research (Willis &amp; Todorov, 2006; Chatterjee et al., 2009; Hamermesh, 2011; Batres &amp; Shiramizu, 2022). Not a clinical diagnostic or measure of human worth. Model weights: <strong>CC BY-NC 4.0</strong> (non-commercial research).
+          <strong>Scientific Transparency:</strong> Cortica runs a unified browser-native neural pipeline (MediaPipe 478-landmark 3D FaceLandmarker, 52 ARKit blendshapes, Selfie person segmentation, MobileNetV3 visual encoding, and a distilled 20,484-vertex <code>fsaverage5</code> TRIBE v2 cortical basis) paired with skin-tone-invariant CIE L*a*b* optics and strict weakest-link calibration (Willis &amp; Todorov, 2006; Chatterjee et al., 2009; Hamermesh, 2011; Batres &amp; Shiramizu, 2022). Every portrait runs 100% privately in your browser and never leaves your device.
         </p>
         <button type="button" class="ghost-pill-btn" id="footer-science-btn">
           Read Methodology
@@ -576,19 +576,19 @@
           Cognitive neuroscience and empirical social-psychology studies show that observers form durable impressions of trustworthiness, warmth, competence, and attractiveness within <strong>100 milliseconds</strong> of seeing a face (<em>Willis &amp; Todorov, 2006; Oosterhof &amp; Todorov, 2008</em>). Neuroimaging demonstrates that facial fluency and attractiveness co-activate occipitotemporal face cortex (FFA/OFA) and medial orbitofrontal reward cortex (mOFC/vmPFC), fueling the cross-cultural <strong>attractiveness halo effect</strong> verified across 45 countries (<em>Chatterjee et al., 2009; Tsukiura &amp; Cabeza, 2011; Batres &amp; Shiramizu, 2022</em>) and measurable labor-market and social-capital premiums (<em>Hamermesh, 2011; Hosoda et al., 2003</em>).
         </p>
 
-        <h3>2. Universal Brain Model vs. TRIBE v2</h3>
+        <h3>2. Production On-Device Multi-Model Neural Pipeline</h3>
         <p>
-          Jean-Rémi King’s Meta FAIR Brain &amp; AI team introduced <strong>Universal Brain Model</strong> (brain-signal decoding from EEG/MEG/fMRI) alongside <strong>TRIBE v2</strong> (stimulus-to-brain encoding). Because decoding requires live brain recordings while portrait analysis takes an image as input, Cortica deploys <strong>TRIBE v2 + V-JEPA2</strong> on standardized face-centered portrait crops so camera zoom and messy outer rooms never confound cortical predictions across the 20,484-vertex <code>fsaverage5</code> surface.
+          Every uploaded portrait and sample benchmark runs through the same self-hosted WebAssembly neural stack directly in your browser: <strong>MediaPipe FaceLandmarker</strong> (478 3D landmarks, 10 iris coordinates, 52 ARKit expression blendshapes, and a 4×4 3D head-pose matrix), <strong>SelfieSegmenter</strong> (pixel-accurate person-vs-background separation and bokeh measurement), <strong>MobileNetV3</strong> deep canonical face encoding, and a distilled <strong>TRIBE v2 20,484-vertex <code>fsaverage5</code> cortical encoder</strong> (canonical portrait BOLD topography + empirical SVD eigenmodes + physiological 12-TR double-gamma hemodynamic wave).
         </p>
 
-        <h3>3. 6-Network Destrieux Atlas &amp; Perceptual Fluency</h3>
+        <h3>3. 6-Network Destrieux Atlas &amp; Strict Weakest-Link Calibration</h3>
         <p>
-          Predictions are parcellated across 76 anatomical FreeSurfer Destrieux gyri and sulci into 6 functional systems: <strong>FFA/OFA</strong> (Face-Selective Cortex), <strong>pSTS/TPJ</strong> (Social &amp; Trust Network), <strong>V1–V4 Selectivity</strong> (Visual Processing Fluency = FFA minus raw V1 background clutter), <strong>aIns/dACC</strong> (Salience Capture), <strong>dmPFC/IFG</strong> (Competence &amp; Poise), and <strong>mOFC/vmPFC</strong> (Halo Reward Valuation — appropriately weighted lower and labeled Exploratory due to frontal fMRI SNR).
+          Predictions are mapped across 74 anatomical FreeSurfer Destrieux gyri and sulci into 6 functional systems: <strong>FFA/OFA</strong> (Face-Selective Cortex), <strong>pSTS/TPJ</strong> (Social &amp; Trust Network), <strong>V1–V4 Selectivity</strong> (Visual Processing Fluency), <strong>aIns/dACC</strong> (Salience Capture), <strong>dmPFC/IFG</strong> (Competence &amp; Poise), and <strong>mOFC/vmPFC</strong> (Halo Reward Valuation). Scores use an uninflated <strong>1.5–9.5</strong> scale with weakest-link bottleneck penalties: severe defects like averted gaze, overhead ceiling shadows, defocus blur, harsh color casts, or horizon tilt cannot be averaged away.
         </p>
 
-        <h3>4. Inclusive Biomarkers, Ethics &amp; Privacy</h3>
+        <h3>4. Skin-Tone-Invariant Optics, Ethics &amp; Zero-Upload Privacy</h3>
         <p>
-          Cortica blends calibrated TRIBE v2 cortical engagement (60%) with skin-tone-invariant MediaPipe 3D head pose, bilateral symmetry, lens-perspective, ocular catchlight, lighting, and expression biomarkers (40%). Every upgrade tip is strictly non-invasive and controllable. Weights are licensed under <strong>CC BY-NC 4.0</strong>. Uploaded portraits remain transiently in RAM and are discarded immediately after inference.
+          All photometry runs in perceptually uniform <strong>CIE L*a*b*</strong> space using whole-scene highlight calibration so lighting and exposure evaluations are strictly invariant across Fitzpatrick I–VI skin tones. Non-face images are rejected rather than scored. Every upgrade recommendation is strictly non-invasive and controllable. All inference runs locally inside your browser — your portraits are never uploaded to any server.
         </p>
       </div>
     </div>
