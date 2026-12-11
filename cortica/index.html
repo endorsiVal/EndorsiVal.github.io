@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="cortica-mode" content="static" />
+  <title>Cortica — TRIBE v2 Life-Benefit Perception &amp; Cortical Studio</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ff8668'/%3E%3Cstop offset='50%25' stop-color='%234ee2cf'/%3E%3Cstop offset='100%25' stop-color='%2372b4ff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='18' fill='%230d1118'/%3E%3Ccircle cx='32' cy='32' r='17' fill='none' stroke='url(%23g)' stroke-width='3.5'/%3E%3Cpolygon points='32,19 43,32 32,45 21,32' fill='none' stroke='%23ffffff' stroke-width='2.2'/%3E%3C/svg%3E"
+  />
+  <meta
+    name="description"
+    content="Upload a portrait or A/B compare two looks using Meta FAIR's TRIBE v2 cortical foundation model to measure your Life-Benefit Social Halo, inspect 20,484-vertex 3D brain stimulation, and unlock high-ROI non-invasive improvements."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Source+Sans+3:ital,wght@0,300;0,400;0,600;0,700;1,300;1,400&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="./css/styles.css" />
+</head>
+<body>
+  <!-- Atmospheric Dusk Obsidian Canvas with Drifting Vibrant Fluid Light Orbs -->
+  <div class="ambient-canvas" aria-hidden="true">
+    <span class="fluid-orb orb-1"></span>
+    <span class="fluid-orb orb-2"></span>
+    <span class="fluid-orb orb-3"></span>
+    <span class="fluid-orb orb-4"></span>
+  </div>
+  <div class="grain-layer" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- Dimension × Liquid Glass Monolithic Header -->
+    <header class="dimension-hero" role="banner">
+      <a href="#top" class="dimension-emblem glass-surface" id="brand-home" aria-label="Cortica Home">
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="12 2 20 9 12 22 4 9 12 2" />
+          <line x1="4" y1="9" x2="20" y2="9" />
+          <polyline points="8.5 9 12 22 15.5 9" />
+        </svg>
+      </a>
+
+      <div class="dimension-stem" aria-hidden="true"></div>
+
+      <div class="dimension-title-box">
+        <div class="dimension-title-inner">
+          <h1 class="hero-title" id="single-hero-title">Cortica</h1>
+          <p class="hero-subtitle">
+            TRIBE v2 Cortical Engine · Measuring First-Impression Life-Benefit &amp; 3D Brain Stimulation
+          </p>
+        </div>
+      </div>
+
+      <div class="dimension-stem" aria-hidden="true"></div>
+
+      <nav class="dimension-nav glass-surface" aria-label="Primary studio navigation">
+        <button
+          type="button"
+          class="mode-btn active"
+          id="tab-single"
+          data-mode="single"
+          aria-pressed="true"
+        >
+          Halo Audit
+        </button>
+        <button
+          type="button"
+          class="mode-btn"
+          id="tab-compare"
+          data-mode="compare"
+          aria-pressed="false"
+        >
+          A/B Look Lab
+        </button>
+        <button
+          type="button"
+          class="mode-btn nav-util-btn"
+          id="open-science-modal"
+        >
+          Model &amp; Science
+        </button>
+      </nav>
+    </header>
+
+    <main id="top">
+      <!-- ==================== SINGLE AUDIT VIEW ==================== -->
+      <section id="view-single" aria-labelledby="single-hero-title">
+        <p class="mode-lead">
+          Upload a portrait to simulate whole-cortex fMRI responses with Meta FAIR’s <strong>TRIBE v2</strong> — scoring your first-impression Life-Benefit Social Halo with 20,484-vertex 3D brain mapping.
+        </p>
+
+        <!-- Clean Luminous Liquid-Glass Upload Box -->
+        <div class="upload-panel glass-surface" id="single-upload-panel">
+          <label class="dropzone" id="single-dropzone" for="single-file-input">
+            <input
+              type="file"
+              id="single-file-input"
+              accept="image/jpeg,image/png,image/webp"
+            />
+            <div class="dropzone-icon" aria-hidden="true">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+            </div>
+            <p class="dropzone-title">Drop a portrait photo, click to browse, or paste from clipboard</p>
+            <p class="dropzone-hint">JPEG, PNG, or WebP · Max 15 MB · Eye-level front or 3/4 portrait recommended</p>
+          </label>
+
+          <div class="preview-stage hidden" id="single-preview-stage">
+            <div class="preview-meta">
+              <img id="single-preview-img" class="preview-thumb" alt="Uploaded portrait preview" />
+              <div>
+                <div class="preview-name" id="single-preview-name">portrait.jpg</div>
+                <div class="preview-sub" id="single-preview-size">Ready for standardized TRIBE v2 inference</div>
+              </div>
+            </div>
+            <button type="button" class="primary-cta" id="single-analyze-btn">
+              Simulate Brain Response
+            </button>
+          </div>
+
+          <p class="privacy-note">
+            Privacy-first: portraits are processed transiently in memory and never stored.
+          </p>
+        </div>
+
+        <!-- Instant Precomputed Real-Model Samples -->
+        <div class="sample-strip" id="single-sample-strip">
+          <p class="sample-strip-label">Or inspect real TRIBE v2 sample portraits instantly</p>
+          <div class="sample-chips" id="single-sample-chips"></div>
+        </div>
+
+        <!-- Live SSE Progress Card -->
+        <div class="progress-card glass-surface hidden" id="single-progress-card" aria-live="polite">
+          <div class="progress-header">
+            <span id="single-progress-stage">Initializing cortical simulation...</span>
+            <span class="progress-pct" id="single-progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="single-progress-fill"></div>
+          </div>
+          <p class="progress-stage-note" id="single-progress-note">
+            Running MediaPipe 3D pose, V-JEPA2 face-cropped visual encoding, and 20,484-vertex TRIBE v2 cortical transformer.
+          </p>
+        </div>
+
+        <!-- ==================== SINGLE MODE RESULTS ==================== -->
+        <div class="results-section hidden" id="single-results">
+          <div class="hero-result-grid">
+            <!-- Left: Life-Benefit Social Halo Score Panel -->
+            <article class="score-panel glass-surface" aria-label="Life-Benefit Social Halo Score">
+              <div class="score-top">
+                <img id="res-portrait-img" class="portrait-frame" alt="Analyzed portrait" />
+                <div class="score-ring-wrap" aria-label="Life-Benefit Halo Rating">
+                  <svg class="score-ring-svg" viewBox="0 0 100 100">
+                    <circle class="score-ring-bg" cx="50" cy="50" r="42" />
+                    <circle
+                      class="score-ring-fg"
+                      id="res-score-ring"
+                      cx="50"
+                      cy="50"
+                      r="42"
+                      stroke-dasharray="263.89"
+                      stroke-dashoffset="263.89"
+                    />
+                  </svg>
+                  <div class="score-ring-label">
+                    <span class="score-number" id="res-score-num">—</span>
+                    <span class="score-denom">/ 10</span>
+                  </div>
+                </div>
+                <div class="tier-stack">
+                  <span class="tier-eyebrow">Life-Benefit Halo Tier</span>
+                  <div class="halo-tier-pill" id="res-halo-tier">—</div>
+                  <div class="receptivity-lift" id="res-lift-pill">—</div>
+                </div>
+              </div>
+
+              <!-- 5-Tier Life-Benefit Perception Scale with Current -> Potential Marker -->
+              <div class="halo-scale-block glass-surface-soft" aria-label="Life-Benefit Perception Scale">
+                <div class="halo-scale-head">
+                  <span>Life-Benefit Perception Scale</span>
+                  <span class="roi-code" id="res-upside-label">Potential: —</span>
+                </div>
+                <div class="halo-scale-track">
+                  <div class="halo-seg seg-friction"></div>
+                  <div class="halo-seg seg-neutral"></div>
+                  <div class="halo-seg seg-favorable"></div>
+                  <div class="halo-seg seg-advantage"></div>
+                  <div class="halo-seg seg-magnetic"></div>
+                  <div class="halo-upside-beam" id="res-upside-beam"></div>
+                  <div class="halo-marker current" id="res-marker-current" title="Current Impression"></div>
+                  <div class="halo-marker potential" id="res-marker-potential" title="Achievable Potential"></div>
+                </div>
+                <div class="halo-scale-labels">
+                  <span>Friction</span>
+                  <span>Neutral</span>
+                  <span>Favorable</span>
+                  <span>High Adv.</span>
+                  <span>Magnetic</span>
+                </div>
+              </div>
+
+              <div>
+                <h2 class="verdict-title" id="res-verdict-title">Social Halo Summary</h2>
+                <p class="verdict-summary" id="res-verdict-summary"></p>
+              </div>
+
+              <div id="res-warnings-wrap" class="warning-banner hidden"></div>
+
+              <div class="sub-metrics-row">
+                <div class="sub-metric-item">
+                  <span class="sub-metric-label">TRIBE v2 Neural %</span>
+                  <span class="sub-metric-val" id="res-neural-pct">—</span>
+                </div>
+                <div class="sub-metric-item">
+                  <span class="sub-metric-label">Presentation Score</span>
+                  <span class="sub-metric-val" id="res-cv-score">—</span>
+                </div>
+                <div class="sub-metric-item">
+                  <span class="sub-metric-label">3D Pose · Vitality</span>
+                  <span class="sub-metric-val" id="res-pose-vitality">—</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- Right: High-Fidelity Interactive 3D fsaverage5 Brain Viewer -->
+            <article class="brain-panel glass-surface" id="single-brain-panel" aria-label="3D Cortical Activation Map">
+              <div class="brain-panel-head">
+                <div class="brain-head-top">
+                  <div>
+                    <h2 class="panel-heading">Cortical Stimulation Atlas</h2>
+                    <p class="panel-caption" id="single-brain-caption">
+                      20,484 GPU cortical nodes · 76 Destrieux gyri · tap any node to inspect · drag to orbit
+                    </p>
+                  </div>
+                  <button type="button" class="cam-btn brain-expand-btn" id="btn-expand-single-brain" aria-pressed="false" aria-label="Expand 3D brain fullscreen">⤢ Expand</button>
+                </div>
+                <div class="brain-layer-toolbar">
+                  <div class="layer-toggle" role="group" aria-label="Cortical layer mode">
+                    <button type="button" class="cam-btn active" id="layer-bold-btn" data-layer="bold">Cortical BOLD</button>
+                    <button type="button" class="cam-btn" id="layer-benefit-btn" data-layer="benefit">Life-Benefit</button>
+                    <button type="button" class="cam-btn" id="layer-emotion-btn" data-layer="emotion">Emotion Map</button>
+                  </div>
+                  <div class="layer-toggle" role="group" aria-label="3D surface render mode">
+                    <button type="button" class="cam-btn active" id="render-glass-btn" data-render="glass" aria-pressed="true">Neural Glass</button>
+                    <button type="button" class="cam-btn" id="render-xray-btn" data-render="xray" aria-pressed="false">X-Ray Nodes</button>
+                    <button type="button" class="cam-btn" id="render-solid-btn" data-render="solid" aria-pressed="false">Solid</button>
+                  </div>
+                  <button type="button" class="cam-btn active" id="btn-toggle-tracts" aria-pressed="true">Tracts</button>
+                  <button type="button" class="cam-btn wave-btn" id="btn-replay-wave">▶ Replay</button>
+                  <button type="button" class="cam-btn" id="btn-split-hemis" aria-pressed="false">Split Hemis</button>
+                  <button type="button" class="cam-btn active" id="btn-toggle-pins" aria-pressed="true">Pins</button>
+                </div>
+              </div>
+
+              <div class="brain-controls" id="single-cam-controls">
+                <button type="button" class="cam-btn active" data-preset="lateral_r">Lateral R</button>
+                <button type="button" class="cam-btn" data-preset="lateral_l">Lateral L</button>
+                <button type="button" class="cam-btn" data-preset="ventral">Ventral FFA</button>
+                <button type="button" class="cam-btn" data-preset="medial">Medial mOFC</button>
+                <button type="button" class="cam-btn" data-preset="posterior">Visual V1–V4</button>
+              </div>
+
+              <div class="brain-stage-wrap">
+                <div class="brain-canvas-wrap" id="single-brain-canvas"></div>
+                <div class="brain-pins-layer" id="single-brain-pins"></div>
+                <div class="wave-badge hidden" id="single-wave-badge">t = 0.0s · Baseline</div>
+                <div class="node-hud-pill" id="single-node-hud">20,484 / 20,484 nodes</div>
+                <div class="hover-probe hidden" id="single-hover-probe" aria-live="off"></div>
+                <div class="stage-gesture-hint" id="single-gesture-hint">Drag to orbit · Pinch to zoom · Tap any node</div>
+                <div class="insight-callout hidden" id="single-insight-banner"></div>
+              </div>
+
+              <div class="node-filter-bar glass-surface-soft">
+                <label class="node-filter-label" for="single-node-threshold">Node Signal Filter</label>
+                <input
+                  type="range"
+                  class="node-threshold-slider"
+                  id="single-node-threshold"
+                  min="0"
+                  max="85"
+                  step="1"
+                  value="0"
+                  aria-label="Filter 20,484 cortical nodes by signal threshold"
+                />
+                <span class="roi-code node-threshold-readout" id="single-threshold-val">All 20,484</span>
+              </div>
+
+              <div class="node-inspector glass-surface-soft hidden" id="single-node-inspector" aria-live="polite"></div>
+
+              <div class="brain-legend">
+                <span id="single-legend-label">Simulated BOLD Peak (TRs 2–7)</span>
+                <div class="legend-bar-wrap" id="single-legend-bar-wrap">
+                  <span>Baseline</span>
+                  <div class="legend-bar"></div>
+                  <span>Peak</span>
+                </div>
+              </div>
+
+              <!-- Interactive 0-11s Hemodynamic Scrubber & 6-Network SVG -->
+              <div class="timeline-strip">
+                <div class="timeline-head">
+                  <span>Hemodynamic Response (0–11s · 6 Cortical Networks)</span>
+                  <div class="scrubber-readout">
+                    <span id="single-scrub-time" class="roi-code">Peak (2–7s)</span>
+                    <button type="button" class="micro-reset-btn hidden" id="btn-reset-peak">Reset Peak</button>
+                  </div>
+                </div>
+                <input
+                  type="range"
+                  class="time-scrubber"
+                  id="single-time-scrubber"
+                  min="0"
+                  max="11"
+                  step="0.1"
+                  value="4.5"
+                  aria-label="Scrub predicted cortical activation from 0 to 11 seconds"
+                />
+                <svg class="timeline-svg" id="single-timeline-svg" viewBox="0 0 420 68" preserveAspectRatio="none"></svg>
+                <div class="timeline-legend-dots" aria-hidden="true">
+                  <span><i style="background:#ff8668"></i>FFA</span>
+                  <span><i style="background:#4ee2cf"></i>pSTS</span>
+                  <span><i style="background:#72b4ff"></i>V1–V4</span>
+                  <span><i style="background:#ffb85c"></i>Salience</span>
+                  <span><i style="background:#96b4ff"></i>dmPFC</span>
+                  <span><i style="background:#ff85a8"></i>mOFC</span>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- 4 Real-World Life-Benefit Domain Cards -->
+          <div class="section-head">
+            <div>
+              <h2 class="section-title major">Life-Benefit Perception Breakdown</h2>
+              <p class="section-sub">How 100ms cortical impressions translate into everyday social treatment — click any domain to spotlight its neural circuit</p>
+            </div>
+          </div>
+          <div class="benefit-grid" id="single-benefit-grid"></div>
+
+          <!-- 6 Bilateral Cortical Network Breakdown Cards -->
+          <div class="section-head">
+            <div>
+              <h2 class="section-title major">6-Network Cortical Architecture</h2>
+              <p class="section-sub">Bilateral Destrieux atlas readouts calibrated on standardized TRIBE v2 inference — click to isolate on the 3D cortex</p>
+            </div>
+          </div>
+          <div class="roi-grid" id="single-roi-grid"></div>
+
+          <!-- 4-Stage Neural Impression Cascade + 6 Emotion Insight Cards -->
+          <div class="section-head">
+            <div>
+              <h2 class="section-title major">Emotional Resonance &amp; Neural Cascade</h2>
+              <p class="section-sub" id="dominant-emotion-summary">From 100ms visual fluency to affective halo appraisal — click any emotion circuit to map it on the cortex</p>
+            </div>
+          </div>
+
+          <div class="pathway-grid" id="stimulation-pathway"></div>
+          <div class="emotion-grid" id="single-emotion-grid"></div>
+
+          <!-- High-ROI Non-Invasive Upgrade Tips -->
+          <div class="section-head">
+            <div>
+              <h2 class="section-title major">High-ROI Presentation Upgrades</h2>
+              <p class="section-sub">Controllable, non-invasive lighting, camera optics, gaze &amp; styling adjustments quantified by estimated Halo lift</p>
+            </div>
+          </div>
+          <div class="tips-grid" id="single-tips-grid"></div>
+        </div>
+      </section>
+
+      <!-- ==================== A/B LOOK LAB VIEW ==================== -->
+      <section id="view-compare" class="hidden" aria-labelledby="compare-hero-title">
+        <div class="compare-intro">
+          <h2 class="section-title major" id="compare-hero-title">
+            In-Silico A/B Look Split-Testing
+          </h2>
+          <p class="mode-lead">
+            Contrast two portraits side-by-side to isolate Δ BOLD cortical shifts and see which lighting, framing, or styling earns the stronger Life-Benefit Social Halo.
+          </p>
+        </div>
+
+        <div class="compare-upload-grid">
+          <div class="compare-box glass-surface">
+            <div class="compare-box-label">
+              <span>Look A · Baseline</span>
+              <span class="roi-code" id="compare-label-a">Baseline photo</span>
+            </div>
+            <label class="dropzone compare-dropzone" id="compare-dropzone-a" for="compare-input-a">
+              <input type="file" id="compare-input-a" accept="image/jpeg,image/png,image/webp" />
+              <img id="compare-preview-a" class="compare-preview-img hidden" alt="Look A preview" />
+              <p class="dropzone-title" id="compare-title-a">Drop Look A photo</p>
+              <p class="dropzone-hint">Click or drag JPEG / PNG / WebP</p>
+            </label>
+          </div>
+
+          <div class="compare-box glass-surface">
+            <div class="compare-box-label">
+              <span>Look B · Variant</span>
+              <span class="roi-code" id="compare-label-b">Test look</span>
+            </div>
+            <label class="dropzone compare-dropzone" id="compare-dropzone-b" for="compare-input-b">
+              <input type="file" id="compare-input-b" accept="image/jpeg,image/png,image/webp" />
+              <img id="compare-preview-b" class="compare-preview-img hidden" alt="Look B preview" />
+              <p class="dropzone-title" id="compare-title-b">Drop Look B photo</p>
+              <p class="dropzone-hint">Click or drag JPEG / PNG / WebP</p>
+            </label>
+          </div>
+        </div>
+
+        <div class="compare-action-row">
+          <button type="button" class="primary-cta" id="compare-analyze-btn" disabled>
+            Run Cortical Halo Contrast (B − A)
+          </button>
+          <p class="privacy-note">
+            Privacy-first: both portraits are discarded immediately after cortical contrast computation.
+          </p>
+        </div>
+
+        <div class="sample-strip" id="compare-sample-strip">
+          <p class="sample-strip-label">Or inspect real-model A/B transformations</p>
+          <div class="sample-chips" id="compare-sample-chips"></div>
+        </div>
+
+        <div class="progress-card glass-surface hidden" id="compare-progress-card" aria-live="polite">
+          <div class="progress-header">
+            <span id="compare-progress-stage">Comparing Look A vs Look B...</span>
+            <span class="progress-pct" id="compare-progress-pct">0%</span>
+          </div>
+          <div class="progress-track">
+            <div class="progress-fill" id="compare-progress-fill"></div>
+          </div>
+          <p class="progress-stage-note" id="compare-progress-note">
+            Computing canonical face-cropped V-JEPA2 representations and TRIBE v2 cortical contrast (B − A).
+          </p>
+        </div>
+
+        <div class="results-section hidden" id="compare-results">
+          <div class="compare-verdict-banner glass-surface">
+            <div class="compare-thumbs">
+              <div class="compare-thumb-card">
+                <img id="cmp-res-img-a" alt="Look A" />
+                <span class="compare-thumb-tag" id="cmp-res-score-a">Look A</span>
+              </div>
+              <div class="compare-thumb-card">
+                <img id="cmp-res-img-b" alt="Look B" />
+                <span class="compare-thumb-tag" id="cmp-res-score-b">Look B</span>
+              </div>
+            </div>
+            <div>
+              <div class="compare-tier-shift" id="cmp-tier-shift">—</div>
+              <h2 class="verdict-title" id="cmp-verdict-title">Contrast Verdict</h2>
+              <p class="verdict-summary" id="cmp-verdict-summary"></p>
+            </div>
+            <div class="compare-delta-stack">
+              <div class="compare-delta-badge" id="cmp-delta-badge">+0.0</div>
+              <div class="compare-lift-delta" id="cmp-lift-delta">—</div>
+            </div>
+          </div>
+
+          <!-- 4 Life-Benefit Domain Shifts -->
+          <div class="benefit-shift-grid" id="compare-benefit-shifts"></div>
+
+          <div class="compare-results-grid">
+            <article class="brain-panel glass-surface" id="compare-brain-panel">
+              <div class="brain-panel-head">
+                <div class="brain-head-top">
+                  <div>
+                    <h2 class="panel-heading">Cortical Contrast Map (Δ BOLD = B − A)</h2>
+                    <p class="panel-caption">
+                      Warm sunset coral = stronger in Look B · Coastal azure = stronger in Look A · tap any of 20,484 nodes to inspect
+                    </p>
+                  </div>
+                  <button type="button" class="cam-btn brain-expand-btn" id="btn-expand-compare-brain" aria-pressed="false" aria-label="Expand A/B 3D brain fullscreen">⤢ Expand</button>
+                </div>
+                <div class="brain-layer-toolbar">
+                  <div class="layer-toggle" role="group" aria-label="Compare 3D surface render mode">
+                    <button type="button" class="cam-btn active" id="cmp-render-glass-btn" data-cmp-render="glass" aria-pressed="true">Neural Glass</button>
+                    <button type="button" class="cam-btn" id="cmp-render-xray-btn" data-cmp-render="xray" aria-pressed="false">X-Ray Nodes</button>
+                    <button type="button" class="cam-btn" id="cmp-render-solid-btn" data-cmp-render="solid" aria-pressed="false">Solid</button>
+                  </div>
+                  <button type="button" class="cam-btn active" id="btn-compare-tracts" aria-pressed="true">Tracts</button>
+                  <button type="button" class="cam-btn" id="btn-compare-split" aria-pressed="false">Split Hemis</button>
+                </div>
+              </div>
+
+              <div class="brain-controls" id="compare-cam-controls">
+                <button type="button" class="cam-btn active" data-preset="lateral_r">Lateral R</button>
+                <button type="button" class="cam-btn" data-preset="lateral_l">Lateral L</button>
+                <button type="button" class="cam-btn" data-preset="ventral">Ventral FFA</button>
+                <button type="button" class="cam-btn" data-preset="medial">Medial mOFC</button>
+                <button type="button" class="cam-btn" data-preset="posterior">Visual V1–V4</button>
+              </div>
+
+              <div class="brain-stage-wrap">
+                <div class="brain-canvas-wrap" id="compare-brain-canvas"></div>
+                <div class="node-hud-pill" id="compare-node-hud">20,484 / 20,484 nodes</div>
+                <div class="hover-probe hidden" id="compare-hover-probe" aria-live="off"></div>
+              </div>
+
+              <div class="node-filter-bar glass-surface-soft">
+                <label class="node-filter-label" for="compare-node-threshold">Node Signal Filter</label>
+                <input
+                  type="range"
+                  class="node-threshold-slider"
+                  id="compare-node-threshold"
+                  min="0"
+                  max="85"
+                  step="1"
+                  value="0"
+                  aria-label="Filter compare cortical nodes by contrast threshold"
+                />
+                <span class="roi-code node-threshold-readout" id="compare-threshold-val">All 20,484</span>
+              </div>
+
+              <div class="node-inspector glass-surface-soft hidden" id="compare-node-inspector" aria-live="polite"></div>
+
+              <div class="brain-legend">
+                <span>Look A Stronger</span>
+                <div class="legend-bar-wrap">
+                  <div class="legend-bar diverging"></div>
+                </div>
+                <span>Look B Stronger</span>
+              </div>
+            </article>
+
+            <article class="delta-list glass-surface" id="compare-delta-list" aria-label="6-Network Regional Deltas"></article>
+          </div>
+
+          <div class="section-head">
+            <div>
+              <h2 class="section-title major">Emotional Resonance Shift (Look B vs. Look A)</h2>
+              <p class="section-sub">How changing lighting, framing, or styling shifted affective cortical appraisal</p>
+            </div>
+          </div>
+          <div class="emotion-shift-strip" id="compare-emotion-shifts"></div>
+
+          <div class="section-head">
+            <div>
+              <h2 class="section-title major">What Changed Visually &amp; Neurally</h2>
+              <p class="section-sub">Measured optical and presentation drivers behind the simulated cortical contrast</p>
+            </div>
+          </div>
+          <div class="tips-grid" id="compare-drivers-grid"></div>
+        </div>
+      </section>
+
+      <!-- Scientific Transparency & License Footer -->
+      <footer class="transparency-card glass-surface-soft">
+        <p class="transparency-text">
+          <strong>Scientific Transparency:</strong> Cortical maps reflect simulated population-average fMRI BOLD activity from Meta FAIR’s <strong>TRIBE v2</strong> (1,000+ hours of fMRI across 720 subjects), paired with skin-tone-inclusive facial biomarkers and halo-effect social-impression research (Willis &amp; Todorov, 2006; Chatterjee et al., 2009; Hamermesh, 2011; Batres &amp; Shiramizu, 2022). Not a clinical diagnostic or measure of human worth. Model weights: <strong>CC BY-NC 4.0</strong> (non-commercial research).
+        </p>
+        <button type="button" class="ghost-pill-btn" id="footer-science-btn">
+          Read Methodology
+        </button>
+      </footer>
+    </main>
+  </div>
+
+  <!-- Science & Model Info Modal -->
+  <div class="modal-backdrop hidden" id="science-modal" role="dialog" aria-modal="true" aria-labelledby="science-modal-title">
+    <div class="modal-card glass-surface">
+      <div class="modal-head">
+        <h2 class="panel-heading" id="science-modal-title">Neuroscience &amp; Life-Benefit Halo Methodology</h2>
+        <button type="button" class="modal-close" id="close-science-modal" aria-label="Close modal">&times;</button>
+      </div>
+      <div class="modal-body">
+        <h3>1. Why Initial Brain Perception Shapes Everyday Treatment</h3>
+        <p>
+          Cognitive neuroscience and empirical social-psychology studies show that observers form durable impressions of trustworthiness, warmth, competence, and attractiveness within <strong>100 milliseconds</strong> of seeing a face (<em>Willis &amp; Todorov, 2006; Oosterhof &amp; Todorov, 2008</em>). Neuroimaging demonstrates that facial fluency and attractiveness co-activate occipitotemporal face cortex (FFA/OFA) and medial orbitofrontal reward cortex (mOFC/vmPFC), fueling the cross-cultural <strong>attractiveness halo effect</strong> verified across 45 countries (<em>Chatterjee et al., 2009; Tsukiura &amp; Cabeza, 2011; Batres &amp; Shiramizu, 2022</em>) and measurable labor-market and social-capital premiums (<em>Hamermesh, 2011; Hosoda et al., 2003</em>).
+        </p>
+
+        <h3>2. Universal Brain Model vs. TRIBE v2</h3>
+        <p>
+          Jean-Rémi King’s Meta FAIR Brain &amp; AI team introduced <strong>Universal Brain Model</strong> (brain-signal decoding from EEG/MEG/fMRI) alongside <strong>TRIBE v2</strong> (stimulus-to-brain encoding). Because decoding requires live brain recordings while portrait analysis takes an image as input, Cortica deploys <strong>TRIBE v2 + V-JEPA2</strong> on standardized face-centered portrait crops so camera zoom and messy outer rooms never confound cortical predictions across the 20,484-vertex <code>fsaverage5</code> surface.
+        </p>
+
+        <h3>3. 6-Network Destrieux Atlas &amp; Perceptual Fluency</h3>
+        <p>
+          Predictions are parcellated across 76 anatomical FreeSurfer Destrieux gyri and sulci into 6 functional systems: <strong>FFA/OFA</strong> (Face-Selective Cortex), <strong>pSTS/TPJ</strong> (Social &amp; Trust Network), <strong>V1–V4 Selectivity</strong> (Visual Processing Fluency = FFA minus raw V1 background clutter), <strong>aIns/dACC</strong> (Salience Capture), <strong>dmPFC/IFG</strong> (Competence &amp; Poise), and <strong>mOFC/vmPFC</strong> (Halo Reward Valuation — appropriately weighted lower and labeled Exploratory due to frontal fMRI SNR).
+        </p>
+
+        <h3>4. Inclusive Biomarkers, Ethics &amp; Privacy</h3>
+        <p>
+          Cortica blends calibrated TRIBE v2 cortical engagement (60%) with skin-tone-invariant MediaPipe 3D head pose, bilateral symmetry, lens-perspective, ocular catchlight, lighting, and expression biomarkers (40%). Every upgrade tip is strictly non-invasive and controllable. Weights are licensed under <strong>CC BY-NC 4.0</strong>. Uploaded portraits remain transiently in RAM and are discarded immediately after inference.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
