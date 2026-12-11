@@ -155,7 +155,7 @@ export async function buildShareUrl({ result, portraitSrc, sampleId = null, incl
     e: eArr,
   };
   if (isCustomObs && obs.short_label) {
-    payload.o = String(obs.short_label).slice(0, 36);
+    payload.o = String(obs.short_label).slice(0, 48);
   }
 
   if (includePhoto && portraitSrc) {
@@ -211,7 +211,7 @@ export function parseShareHash(hashStr = window.location.hash) {
 
     const observerLabel =
       typeof parsed.o === 'string' && parsed.o.trim().length > 0
-        ? parsed.o.trim().slice(0, 36)
+        ? parsed.o.trim().slice(0, 48)
         : null;
 
     return {

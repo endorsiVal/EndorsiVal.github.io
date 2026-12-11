@@ -167,41 +167,12 @@
               </div>
             </div>
             <div class="action-controls-group">
-              <select
-                class="observer-select"
-                id="single-observer-select"
-                aria-label="Choose observer brain perspective (gender or race)"
-                title="Simulate perception from a specific demographic brain perspective"
-              >
-                <option value="typical">Typical Brain (General)</option>
-                <optgroup label="By Gender">
-                  <option value="female">Women's Perception</option>
-                  <option value="male">Men's Perception</option>
-                  <option value="nonbinary">Non-Binary / LGBTQ+ Perception</option>
-                </optgroup>
-                <optgroup label="By Race / Culture">
-                  <option value="black">Black / African Perception</option>
-                  <option value="east_asian">East Asian Perception</option>
-                  <option value="hispanic_latino">Hispanic / Latino Perception</option>
-                  <option value="middle_eastern">Middle Eastern / MENA Perception</option>
-                  <option value="south_asian">South Asian Perception</option>
-                  <option value="white_european">White / European Perception</option>
-                </optgroup>
-                <optgroup label="By Gender × Race">
-                  <option value="black_female">Black / African Women</option>
-                  <option value="black_male">Black / African Men</option>
-                  <option value="east_asian_female">East Asian Women</option>
-                  <option value="east_asian_male">East Asian Men</option>
-                  <option value="hispanic_latino_female">Hispanic / Latino Women</option>
-                  <option value="hispanic_latino_male">Hispanic / Latino Men</option>
-                  <option value="middle_eastern_female">Middle Eastern Women</option>
-                  <option value="middle_eastern_male">Middle Eastern Men</option>
-                  <option value="south_asian_female">South Asian Women</option>
-                  <option value="south_asian_male">South Asian Men</option>
-                  <option value="white_european_female">White / European Women</option>
-                  <option value="white_european_male">White / European Men</option>
-                </optgroup>
-              </select>
+              <div
+                class="observer-picker"
+                id="single-observer-picker"
+                data-picker-variant="default"
+                data-picker-align="right"
+              ></div>
               <button type="button" class="primary-cta" id="single-analyze-btn">
                 Simulate Brain Response
               </button>
@@ -272,45 +243,21 @@
                 </div>
               </div>
 
-              <!-- Live Observer Perspective Switcher (instant <20ms cortical re-projection) -->
+              <!-- Live Observer Perspective Switcher (multi-select up to 1 Gender + up to 1 Race/Culture) -->
               <div class="observer-perspective-bar glass-surface-soft" id="res-observer-bar">
                 <div class="observer-bar-top">
-                  <label class="observer-bar-label" for="res-observer-select">Observer Brain</label>
-                  <select
-                    class="observer-select observer-select-compact"
-                    id="res-observer-select"
-                    aria-label="Switch observer brain perspective"
-                  >
-                    <option value="typical">Typical Brain (General)</option>
-                    <optgroup label="By Gender">
-                      <option value="female">Women's Perception</option>
-                      <option value="male">Men's Perception</option>
-                      <option value="nonbinary">Non-Binary / LGBTQ+ Perception</option>
-                    </optgroup>
-                    <optgroup label="By Race / Culture">
-                      <option value="black">Black / African Perception</option>
-                      <option value="east_asian">East Asian Perception</option>
-                      <option value="hispanic_latino">Hispanic / Latino Perception</option>
-                      <option value="middle_eastern">Middle Eastern / MENA Perception</option>
-                      <option value="south_asian">South Asian Perception</option>
-                      <option value="white_european">White / European Perception</option>
-                    </optgroup>
-                    <optgroup label="By Gender × Race">
-                      <option value="black_female">Black / African Women</option>
-                      <option value="black_male">Black / African Men</option>
-                      <option value="east_asian_female">East Asian Women</option>
-                      <option value="east_asian_male">East Asian Men</option>
-                      <option value="hispanic_latino_female">Hispanic / Latino Women</option>
-                      <option value="hispanic_latino_male">Hispanic / Latino Men</option>
-                      <option value="middle_eastern_female">Middle Eastern Women</option>
-                      <option value="middle_eastern_male">Middle Eastern Men</option>
-                      <option value="south_asian_female">South Asian Women</option>
-                      <option value="south_asian_male">South Asian Men</option>
-                      <option value="white_european_female">White / European Women</option>
-                      <option value="white_european_male">White / European Men</option>
-                    </optgroup>
-                  </select>
+                  <div class="observer-bar-title-wrap">
+                    <span class="observer-bar-label">Observer Brain</span>
+                    <span class="observer-delta-pill hidden" id="res-observer-delta">+0.0 vs Typical</span>
+                  </div>
+                  <button type="button" class="micro-reset-btn hidden" id="btn-reset-observer">Reset</button>
                 </div>
+                <div
+                  class="observer-picker observer-picker-full"
+                  id="res-observer-picker"
+                  data-picker-variant="compact"
+                  data-picker-align="left"
+                ></div>
                 <p class="observer-bar-note" id="res-observer-note">
                   Population-average stimulus-response model (PSA001 N = 11,570 across 41 countries).
                 </p>
@@ -566,41 +513,12 @@
             <div class="multi-queue-grid" id="multi-queue-grid"></div>
             <div class="multi-analyze-row">
               <div class="action-controls-group">
-                <select
-                  class="observer-select"
-                  id="compare-observer-select"
-                  aria-label="Choose observer brain perspective for multishot ranking"
-                  title="Rank photos from a specific demographic brain perspective"
-                >
-                  <option value="typical">Typical Brain (General)</option>
-                  <optgroup label="By Gender">
-                    <option value="female">Women's Perception</option>
-                    <option value="male">Men's Perception</option>
-                    <option value="nonbinary">Non-Binary / LGBTQ+ Perception</option>
-                  </optgroup>
-                  <optgroup label="By Race / Culture">
-                    <option value="black">Black / African Perception</option>
-                    <option value="east_asian">East Asian Perception</option>
-                    <option value="hispanic_latino">Hispanic / Latino Perception</option>
-                    <option value="middle_eastern">Middle Eastern / MENA Perception</option>
-                    <option value="south_asian">South Asian Perception</option>
-                    <option value="white_european">White / European Perception</option>
-                  </optgroup>
-                  <optgroup label="By Gender × Race">
-                    <option value="black_female">Black / African Women</option>
-                    <option value="black_male">Black / African Men</option>
-                    <option value="east_asian_female">East Asian Women</option>
-                    <option value="east_asian_male">East Asian Men</option>
-                    <option value="hispanic_latino_female">Hispanic / Latino Women</option>
-                    <option value="hispanic_latino_male">Hispanic / Latino Men</option>
-                    <option value="middle_eastern_female">Middle Eastern Women</option>
-                    <option value="middle_eastern_male">Middle Eastern Men</option>
-                    <option value="south_asian_female">South Asian Women</option>
-                    <option value="south_asian_male">South Asian Men</option>
-                    <option value="white_european_female">White / European Women</option>
-                    <option value="white_european_male">White / European Men</option>
-                  </optgroup>
-                </select>
+                <div
+                  class="observer-picker"
+                  id="compare-observer-picker"
+                  data-picker-variant="default"
+                  data-picker-align="center"
+                ></div>
                 <button type="button" class="primary-cta" id="compare-analyze-btn" disabled>
                   Rank &amp; Compare Photos
                 </button>
@@ -639,40 +557,12 @@
                 </p>
               </div>
               <div class="multi-graph-head-right">
-                <select
-                  class="observer-select observer-select-compact"
-                  id="multi-res-observer-select"
-                  aria-label="Switch observer brain perspective for multishot results"
-                >
-                  <option value="typical">Typical Brain (General)</option>
-                  <optgroup label="By Gender">
-                    <option value="female">Women's Perception</option>
-                    <option value="male">Men's Perception</option>
-                    <option value="nonbinary">Non-Binary / LGBTQ+ Perception</option>
-                  </optgroup>
-                  <optgroup label="By Race / Culture">
-                    <option value="black">Black / African Perception</option>
-                    <option value="east_asian">East Asian Perception</option>
-                    <option value="hispanic_latino">Hispanic / Latino Perception</option>
-                    <option value="middle_eastern">Middle Eastern / MENA Perception</option>
-                    <option value="south_asian">South Asian Perception</option>
-                    <option value="white_european">White / European Perception</option>
-                  </optgroup>
-                  <optgroup label="By Gender × Race">
-                    <option value="black_female">Black / African Women</option>
-                    <option value="black_male">Black / African Men</option>
-                    <option value="east_asian_female">East Asian Women</option>
-                    <option value="east_asian_male">East Asian Men</option>
-                    <option value="hispanic_latino_female">Hispanic / Latino Women</option>
-                    <option value="hispanic_latino_male">Hispanic / Latino Men</option>
-                    <option value="middle_eastern_female">Middle Eastern Women</option>
-                    <option value="middle_eastern_male">Middle Eastern Men</option>
-                    <option value="south_asian_female">South Asian Women</option>
-                    <option value="south_asian_male">South Asian Men</option>
-                    <option value="white_european_female">White / European Women</option>
-                    <option value="white_european_male">White / European Men</option>
-                  </optgroup>
-                </select>
+                <div
+                  class="observer-picker observer-picker-inline"
+                  id="multi-res-observer-picker"
+                  data-picker-variant="compact"
+                  data-picker-align="right"
+                ></div>
                 <div class="multi-spread-pill" id="multi-spread-pill">—</div>
               </div>
             </div>
@@ -845,7 +735,7 @@
         <ol class="legend-list">
           <li id="legend-1">
             <span class="legend-mark">*1</span>
-            <div><strong>Impression Rating &amp; Privacy:</strong> Strict 1.5–9.5 scale computed 100% locally in your browser using MediaPipe 478-landmark 3D face analysis, person segmentation, viewpoint-invariant WebFace600K + MobileNetV3-Large dual-stream encoding, and a distilled Meta FAIR TRIBE v2 cortical model. Photos never leave your device.</div>
+            <div><strong>Impression Rating &amp; Privacy:</strong> Strict 1.5–9.5 scale computed 100% locally in your browser using MediaPipe 478-landmark 3D face analysis, person segmentation, Tri-Stream Foundation encoding (WebFace600K + Meta DINOv2-Small + OpenAI CLIP ViT-B/32 via WebAssembly ONNX Runtime), and a distilled Meta FAIR TRIBE v2 cortical model. Photos never leave your device.</div>
           </li>
           <li id="legend-2">
             <span class="legend-mark">*2</span>
@@ -853,11 +743,11 @@
           </li>
           <li id="legend-3">
             <span class="legend-mark">*3</span>
-            <div><strong>Brain Signal &amp; Observer Perspective:</strong> Simulated fMRI responses projected onto the 20,484-vertex <code>fsaverage5</code> cortex across 74 Destrieux regions (FFA/OFA, pSTS/TPJ, V1–V4, aIns/dACC, dmPFC/IFG, mOFC/vmPFC), optionally conditioned on demographic observer perception profiles derived from the 41-country PSA001 study (Jones et al., 2021, <em>Nature Human Behaviour</em>, N = 11,570 observers).</div>
+            <div><strong>Brain Signal &amp; Observer Perspective:</strong> Simulated fMRI responses projected onto the 20,484-vertex <code>fsaverage5</code> cortex across 74 Destrieux regions (FFA/OFA, pSTS/TPJ, V1–V4, aIns/dACC, dmPFC/IFG, mOFC/vmPFC), optionally conditioned on up to 1 Gender and/or 1 Race/Culture trained and validated on the 41-country PSA001 study (Jones et al., 2021, <em>Nature Human Behaviour</em>, N = 11,570) and MEBeauty multi-rater demographic cohorts.</div>
           </li>
           <li id="legend-4">
             <span class="legend-mark">*4</span>
-            <div><strong>Photo Quality:</strong> Skin-tone-invariant CIE L*a*b* exposure and lighting balance, orbital shadow depth, eye sharpness and catchlights, optical background separation, and 3D lens-perspective symmetry.</div>
+            <div><strong>Photo Quality &amp; Anthropological Cues:</strong> Skin-tone-invariant CIE L*a*b* exposure, skin homogeneity and oxygenated/carotenoid vitality (Stephen et al., 2011), Porcheron-Russell perceptual facial contrast, orbital shadow depth, eye sharpness and catchlights, optical bokeh, and Ward 3D focal-length distortion.</div>
           </li>
           <li id="legend-5">
             <span class="legend-mark">*5</span>
@@ -917,19 +807,19 @@
           Cognitive neuroscience and empirical social-psychology studies show that observers form durable impressions of trustworthiness, warmth, competence, and attractiveness within <strong>100 milliseconds</strong> of seeing a face (<em>Willis &amp; Todorov, 2006; Oosterhof &amp; Todorov, 2008</em>). Neuroimaging demonstrates that facial fluency and attractiveness co-activate occipitotemporal face cortex (FFA/OFA) and medial orbitofrontal reward cortex (mOFC/vmPFC), fueling the cross-cultural <strong>attractiveness halo effect</strong> verified across 45 countries (<em>Chatterjee et al., 2009; Tsukiura &amp; Cabeza, 2011; Batres &amp; Shiramizu, 2022</em>) and measurable labor-market and social-capital premiums (<em>Hamermesh, 2011; Hosoda et al., 2003</em>).
         </p>
 
-        <h3>2. Dual-Stream Viewpoint-Invariant Neural Pipeline (v3.0)</h3>
+        <h3>2. Tri-Stream Foundation Vision Pipeline (v4.0 — Local Server-Parity WASM)</h3>
         <p>
-          Every uploaded portrait runs locally through four self-hosted WebAssembly neural models mirroring Haxby's dual-stream face-processing architecture: <strong>WebFace600K</strong> (512-D viewpoint- and lighting-invariant ventral FFA face-space embedding via ONNX Runtime Web), <strong>MobileNetV3-Large</strong> (1280-D visual appearance stream), <strong>MediaPipe FaceLandmarker</strong> (478 3D landmarks, iris gaze compensated for 3/4 head yaw, 52 ARKit expression blendshapes, and 4×4 3D head pose), and <strong>SelfieSegmenter</strong> (bokeh and figure-ground fluency). A distilled hybrid linear + MLP-64 cortical encoder trained across 6,564 diverse portraits projects directly onto the <strong>TRIBE v2 20,484-vertex <code>fsaverage5</code> cortex</strong> with a 12-TR double-gamma hemodynamic wave.
+          Every uploaded portrait runs 100% locally in your browser via self-hosted WebAssembly (ONNX Runtime Web + MediaPipe Tasks, cached permanently on-device after first load) through five foundation models matching server-side ViT accuracy: <strong>WebFace600K</strong> (512-D mirror-symmetric Freiwald-Tsao AL/AM viewpoint-invariant ventral FFA geometry), <strong>Meta DINOv2-Small</strong> (768-D self-supervised ViT-S/14 capturing 3D facial structure, lighting falloff, and skin homogeneity), <strong>OpenAI CLIP ViT-B/32</strong> (512-D vision-language semantic gestalt capturing expression warmth, styling, and social impressions), <strong>MediaPipe FaceLandmarker</strong> (478 3D landmarks, 3/4-yaw-compensated iris gaze, 52 ARKit blendshapes, and 4×4 3D pose), and <strong>SelfieSegmenter</strong> (figure-ground bokeh fluency). A full-rank spherical RBF kernel + Fisher-untangled linear cortical encoder trained across 6,564 diverse portraits projects directly onto the <strong>TRIBE v2 20,484-vertex <code>fsaverage5</code> cortex</strong> with a 12-TR double-gamma hemodynamic wave.
         </p>
 
-        <h3>3. Cross-Demographic Observer Brain Modeling (PSA001, N = 11,570)</h3>
+        <h3>3. Data-Driven Observer Perspective Modeling (PSA001 N = 11,570 + MEBeauty Raters)</h3>
         <p>
-          Using the Observer Brain dropdown, you can project your portrait through either the population-average typical brain or 21 empirical demographic observer perspectives (by gender, race/culture, and gender × race). Observer network weights, affective cue gains, and right-vs-bilateral FFA hemispheric lateralization are calibrated directly from 1.38 million human ratings across 41 countries in the Psychological Science Accelerator face study (<em>Jones et al., 2021, Nature Human Behaviour</em>) alongside cross-cultural eye-tracking and fMRI studies (<em>Blais et al., 2008; Goh et al., 2010; Freeman et al., 2010; Coetzee et al., 2014</em>).
+          Using the multi-select <strong>Observer Brain</strong> dropdown, you can leave both blank for the population-average Typical Brain or select up to 1 <strong>Gender</strong> (Women, Men, Non-Binary / LGBTQ+) and/or up to 1 <strong>Race / Culture</strong> (Black / African, East Asian, Hispanic / Latino, Middle Eastern / MENA, South Asian, White / European). Observer-specific residual preference vectors, cortical ROI weights, LH/RH FFA lateralization, Valentine/Golby visual-diet face-space fluency, gender-dimorphism trust/valuation interactions, and counterfactual coaching priorities are trained and evaluated on 1.38 million ratings from 41 countries in PSA001 (<em>Jones et al., 2021, Nature Human Behaviour</em>) and individual demographic raters in MEBeauty alongside cross-cultural neuroscience (<em>Golby et al., 2001; Kranz &amp; Ishai, 2006; Blais et al., 2008; Goh et al., 2010; Porcheron et al., 2013; Stephen et al., 2011; Coetzee et al., 2014</em>).
         </p>
 
-        <h3>4. Demographic Invariance, Inclusivity &amp; Zero-Upload Privacy</h3>
+        <h3>4. Demographic Invariance, Counterfactual Coaching &amp; Zero-Upload Privacy</h3>
         <p>
-          To ensure fair, consistent ratings across angles, lighting, and walks of life, the ventral FFA/mOFC neural encoder is mathematically orthogonalized against race, gender, age, Fitzpatrick skin luminance, eyeglasses, hats, beards, and camera pose, and validated across diverse multi-race, celebrity, disabled, gay, transgender, and non-binary cohorts. All photometry runs in perceptually uniform <strong>CIE L*a*b*</strong> space, non-face images are rejected, and every computation runs 100% locally in your browser — your photos never leave your device.
+          Under Typical Brain, the ventral FFA/mOFC neural encoder is mathematically orthogonalized against race, gender, age, Fitzpatrick skin luminance, eyeglasses, hats, beards, and camera pose, and benchmarked across multi-race, celebrity, disabled, gay, transgender, and non-binary cohorts. Actionable coaching tips compute exact counterfactual score lifts under your selected observer brain across lighting, 3D lens focal-length distortion (<em>Ward et al., 2018</em>), Duchenne micro-expressions, Porcheron-Russell facial contrast, and CIE L*a*b* skin vitality. Every computation runs locally in your browser — your photos never leave your device.
         </p>
       </div>
     </div>

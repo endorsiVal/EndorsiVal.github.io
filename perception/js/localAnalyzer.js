@@ -1,34 +1,41 @@
 /**
- * Cortica Production On-Device Dual-Stream Neural & Cortical Engine (v3.0).
+ * Perception Production On-Device Tri-Stream Foundation Neural & Cortical Engine (v4.0).
  *
  * Runs 100% privately in the browser via self-hosted WebAssembly (no external CDN, no COOP/COEP):
  *  1. MediaPipe FaceLandmarker (478 3D landmarks + 10 iris coords + 52 ARKit blendshapes + 4×4 3D pose)
  *  2. MediaPipe SelfieSegmenter (pixel-accurate foreground person-vs-background confidence mask)
  *  3. InsightFace MobileFaceNet WebFace600K (ONNX Runtime Web, 112×112 5-pt aligned flip-averaged 512-D
- *     identity-invariant FFA face-space embedding, Grossman et al., 2019 Nature Communications)
- *  4. MediaPipe MobileNetV3-Large (roll-rectified, V4 chromatic-adapted, soft-masked 1280-D visual stream)
- *  5. Cortica v3.0 Invariant Dual-Head FFA/mOFC Cortical Encoder (Multi-Objective Linear + Distilled MLP-64
- *     orthogonalized against race, gender, age, skin luminance, glasses, hats, beards, viewpoint & expression)
- *  6. Distilled TRIBE v2 20,484-vertex fsaverage5 Cortical Topography + 22 Empirical Observer Brain Profiles
- *     calibrated on Psychological Science Accelerator PSA001 (Jones et al., 2021, N = 11,570, 41 countries)
- *     and cross-cultural fMRI neuroimaging (Goh et al., 2010; Cloutier et al., 2008; Blais et al., 2008).
+ *     viewpoint-invariant ventral FFA face-space embedding, Grossman et al., 2019 Nature Communications)
+ *  4. OpenAI CLIP ViT-B/32 INT8 (ONNX Runtime Web, 224×224 roll-rectified holistic 512-D vision-language gestalt)
+ *  5. Meta DINOv2-Small INT8 (ONNX Runtime Web, 224×224 CLS+PatchMean 768-D -> PCA-256 3D & texture structure)
+ *  6. Perception v4.0 Invariant 4-Head Tri-Stream Spherical RBF + Fisher-Untangled Linear FFA/mOFC Encoder
+ *     orthogonalized via 19-D Q_inv (race, gender, age, Fitzpatrick L* and ITA°, glasses, hat, beard, blur, pose, smile)
+ *  7. Distilled TRIBE v2 20,484-vertex fsaverage5 Cortical Topography + 28 Compositional Observer Brain Profiles
+ *     calibrated on PSA001 (Jones et al., 2021, N = 11,570, 41 countries) + MEBeauty per-rater demographic heads
+ *     + skin-tone-invariant neuroscience/anthropology cues (Porcheron 2013/2017; Stephen/Perrett 2009/2011; Ward 2018).
  */
 
 import {
   FilesetResolver,
   FaceLandmarker,
   ImageSegmenter,
-  ImageEmbedder,
 } from '../vendor/mediapipe/vision_bundle.mjs';
 import * as ort from '../vendor/ort/ort.wasm.min.mjs';
 
 const MEDIAPIPE_WASM_DIR = './vendor/mediapipe/wasm';
 const FACE_LANDMARKER_MODEL = './vendor/mediapipe/models/face_landmarker.task';
 const SELFIE_SEGMENTER_MODEL = './vendor/mediapipe/models/selfie_segmenter.tflite';
-const IMAGE_EMBEDDER_MODEL = './vendor/mediapipe/models/mobilenet_v3_large.tflite';
 const ORT_WASM_DIR = new URL('../vendor/ort/', import.meta.url).href;
 const WEBFACE_ONNX_MODEL = './vendor/ort/w600k_mbf.onnx';
+const DINOV2_ONNX_MODEL = './vendor/ort/dinov2_small_q8.onnx';
+const CLIP_B32_PARTS = [
+  './vendor/ort/clip_vit_b32_q8.part0',
+  './vendor/ort/clip_vit_b32_q8.part1',
+  './vendor/ort/clip_vit_b32_q8.part2',
+];
+const MODEL_CACHE_NAME = 'perception-v4-models';
 const CORTICAL_MODEL_URL = './data/cortical_model.json';
+const FFA_KERNEL_URL = './data/ffa_kernel.bin';
 
 // Honest, uninflated 5-tier scale spanning 1.5 – 9.6
 export const HALO_TIERS = [
@@ -84,7 +91,58 @@ export const HALO_TIERS = [
   },
 ];
 
-// Ordered observer-brain dropdown groups matching cortical_model.json observer_profiles
+export const OBSERVER_GENDER_OPTIONS = [
+  { id: 'any', label: 'Any Gender' },
+  { id: 'female', label: 'Women' },
+  { id: 'male', label: 'Men' },
+  { id: 'nonbinary', label: 'Non-Binary / LGBTQ+' },
+];
+
+export const OBSERVER_RACE_OPTIONS = [
+  { id: 'any', label: 'Any Race / Culture' },
+  { id: 'black', label: 'Black / African' },
+  { id: 'east_asian', label: 'East Asian' },
+  { id: 'hispanic_latino', label: 'Hispanic / Latino' },
+  { id: 'middle_eastern', label: 'Middle Eastern / MENA' },
+  { id: 'south_asian', label: 'South Asian' },
+  { id: 'white_european', label: 'White / European' },
+];
+
+const VALID_OBSERVER_GENDERS = new Set(['female', 'male', 'nonbinary']);
+const VALID_OBSERVER_RACES = new Set([
+  'black',
+  'east_asian',
+  'hispanic_latino',
+  'middle_eastern',
+  'south_asian',
+  'white_european',
+]);
+
+export function composeObserverProfileId(gender = 'any', race = 'any') {
+  const g = VALID_OBSERVER_GENDERS.has(gender) ? gender : 'any';
+  const r = VALID_OBSERVER_RACES.has(race) ? race : 'any';
+  if (g === 'any' && r === 'any') return 'typical';
+  if (r === 'any') return g;
+  if (g === 'any') return r;
+  return `${r}_${g}`;
+}
+
+export function parseObserverProfileId(profileId = 'typical') {
+  const clean = String(profileId || 'typical').trim();
+  if (!clean || clean === 'typical') return { gender: 'any', race: 'any' };
+  if (VALID_OBSERVER_GENDERS.has(clean)) return { gender: clean, race: 'any' };
+  if (VALID_OBSERVER_RACES.has(clean)) return { gender: 'any', race: clean };
+  for (const g of VALID_OBSERVER_GENDERS) {
+    const suffix = `_${g}`;
+    if (clean.endsWith(suffix)) {
+      const r = clean.slice(0, -suffix.length);
+      if (VALID_OBSERVER_RACES.has(r)) return { gender: g, race: r };
+    }
+  }
+  return { gender: 'any', race: 'any' };
+}
+
+// Ordered observer-brain dropdown groups matching cortical_model.json observer_profiles (28 profiles)
 export const OBSERVER_PROFILE_GROUPS = [
   {
     group: 'Baseline',
@@ -114,26 +172,39 @@ export const OBSERVER_PROFILE_GROUPS = [
     items: [
       { id: 'black_female', label: 'Black / African Women' },
       { id: 'black_male', label: 'Black / African Men' },
+      { id: 'black_nonbinary', label: 'Black / African Non-Binary / LGBTQ+' },
       { id: 'east_asian_female', label: 'East Asian Women' },
       { id: 'east_asian_male', label: 'East Asian Men' },
+      { id: 'east_asian_nonbinary', label: 'East Asian Non-Binary / LGBTQ+' },
       { id: 'hispanic_latino_female', label: 'Hispanic / Latino Women' },
       { id: 'hispanic_latino_male', label: 'Hispanic / Latino Men' },
+      { id: 'hispanic_latino_nonbinary', label: 'Hispanic / Latino Non-Binary / LGBTQ+' },
       { id: 'middle_eastern_female', label: 'Middle Eastern Women' },
       { id: 'middle_eastern_male', label: 'Middle Eastern Men' },
+      { id: 'middle_eastern_nonbinary', label: 'Middle Eastern Non-Binary / LGBTQ+' },
       { id: 'south_asian_female', label: 'South Asian Women' },
       { id: 'south_asian_male', label: 'South Asian Men' },
+      { id: 'south_asian_nonbinary', label: 'South Asian Non-Binary / LGBTQ+' },
       { id: 'white_european_female', label: 'White / European Women' },
       { id: 'white_european_male', label: 'White / European Men' },
+      { id: 'white_european_nonbinary', label: 'White / European Non-Binary / LGBTQ+' },
     ],
   },
 ];
 
 const DEFAULT_OBSERVER_PROFILE = {
   id: 'typical',
+  gender: 'any',
+  race: 'any',
   label: 'Typical Brain (General Population)',
   short_label: 'Typical Brain',
   n_raters: 11570,
   ffa_lateralization: 0.0,
+  diet_race: null,
+  diet_gain: 0.0,
+  fem_trust_gain: 0.0,
+  fem_attr_gain: 0.0,
+  masc_poise_gain: 0.0,
   roi_weights: {
     face_cortex: 0.26,
     social_perception: 0.24,
@@ -352,31 +423,17 @@ const ARCFACE_DST = [
   [70.7299, 92.2041],
 ];
 
-// Precomputed 224x224 soft elliptical FFA mask & inner chromatic-adaptation mask
-const FFA_ELL_ALPHA = new Float32Array(224 * 224);
-const FFA_INNER_MASK = new Uint8Array(224 * 224);
-(function initFfaMasks() {
-  for (let y = 0; y < 224; y++) {
-    const dy = (y - 112.0) / 106.0;
-    const row = y * 224;
-    for (let x = 0; x < 224; x++) {
-      const dx = (x - 112.0) / 86.0;
-      const r = Math.hypot(dx, dy);
-      const t = Math.max(0, Math.min(1, (1.08 - r) / (1.08 - 0.80)));
-      FFA_ELL_ALPHA[row + x] = t * t * (3.0 - 2.0 * t);
-      FFA_INNER_MASK[row + x] = r < 0.78 ? 1 : 0;
-    }
-  }
-})();
-
-// Singleton model cache so WASM + TFLite + ONNX models initialize only once
+// Singleton model cache so WASM + TFLite + ONNX foundation models initialize only once
 const engineCache = {
   initPromise: null,
   faceLandmarker: null,
   imageSegmenter: null,
-  imageEmbedder: null,
   webfaceSession: null,
   webfaceInputName: null,
+  dinoSession: null,
+  dinoInputName: null,
+  clipSession: null,
+  clipInputName: null,
   corticalModel: null,
   corticalModelPromise: null,
   ready: false,
@@ -492,54 +549,221 @@ function srgbToLab(r, g, b) {
   return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
 }
 
+async function fetchCachedUint8(url) {
+  const absUrl = typeof window !== 'undefined' ? new URL(url, window.location.href).href : url;
+  if (typeof caches !== 'undefined') {
+    try {
+      const cache = await caches.open(MODEL_CACHE_NAME);
+      const hit = await cache.match(absUrl);
+      if (hit && hit.ok) {
+        return new Uint8Array(await hit.arrayBuffer());
+      }
+      const res = await fetch(url);
+      if (!res.ok) throw new Error(`Failed to fetch model asset: ${url} (${res.status})`);
+      try {
+        await cache.put(absUrl, res.clone());
+      } catch (_quotaErr) {
+        // Ignore storage quota or private-mode Cache API errors gracefully
+      }
+      return new Uint8Array(await res.arrayBuffer());
+    } catch (_cacheErr) {
+      // Fall through to standard fetch
+    }
+  }
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Failed to fetch model asset: ${url} (${res.status})`);
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+async function fetchChunkedCachedUint8(partUrls) {
+  const parts = await Promise.all(partUrls.map((u) => fetchCachedUint8(u)));
+  let total = 0;
+  for (const p of parts) total += p.byteLength;
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const p of parts) {
+    merged.set(p, offset);
+    offset += p.byteLength;
+  }
+  return merged;
+}
+
+function parseFfaKernelBinary(buf) {
+  const dv = new DataView(buf);
+  const magic = String.fromCharCode(dv.getUint8(0), dv.getUint8(1), dv.getUint8(2), dv.getUint8(3));
+  if (magic === 'PFK3') {
+    const S = dv.getUint32(4, true);
+    const D = dv.getUint32(8, true);
+    const dW600k = dv.getUint32(12, true);
+    const dVitStart = dv.getUint32(16, true);
+    const dVitEnd = dv.getUint32(20, true);
+    let off = 28;
+    const row_scales = new Float32Array(buf, off, S);
+    off += S * 4;
+    const s_norm_tri = new Float32Array(buf, off, S);
+    off += S * 4;
+    const s_norm_vit = new Float32Array(buf, off, S);
+    off += S * 4;
+    const s_norm_pure = new Float32Array(buf, off, S);
+    off += S * 4;
+    const alpha_tri = new Float32Array(buf, off, S);
+    off += S * 4;
+    const alpha_vit = new Float32Array(buf, off, S);
+    off += S * 4;
+    const alpha_pure = new Float32Array(buf, off, S);
+    off += S * 4;
+    const S_q = new Int8Array(buf, off, S * D);
+    return {
+      magic,
+      S,
+      D,
+      dW600k,
+      dVitStart,
+      dVitEnd,
+      row_scales,
+      s_norm_tri,
+      s_norm_vit,
+      s_norm_pure,
+      alpha_tri,
+      alpha_vit,
+      alpha_pure,
+      S_q,
+    };
+  }
+  if (magic === 'PFK2') {
+    const S = dv.getUint32(4, true);
+    const D = dv.getUint32(8, true);
+    const D_pure = dv.getUint32(12, true);
+    const gamma_dual = dv.getFloat32(16, true);
+    const gamma_pure = dv.getFloat32(20, true);
+
+    let off = 24;
+    const alpha_dual = new Float32Array(buf, off, S);
+    off += S * 4;
+    const alpha_pure = new Float32Array(buf, off, S);
+    off += S * 4;
+    const row_scales = new Float32Array(buf, off, S);
+    off += S * 4;
+    const s_norm_dual = new Float32Array(buf, off, S);
+    off += S * 4;
+    const s_norm_pure = new Float32Array(buf, off, S);
+    off += S * 4;
+    const S_q = new Int8Array(buf, off, S * D);
+    return { magic, S, D, D_pure, gamma_dual, gamma_pure, alpha_dual, alpha_pure, row_scales, s_norm_dual, s_norm_pure, S_q };
+  }
+  throw new Error(`Unexpected FFA kernel bank magic: ${magic}`);
+}
+
 export async function loadCorticalModel() {
   if (engineCache.corticalModel) return engineCache.corticalModel;
   if (!engineCache.corticalModelPromise) {
-    engineCache.corticalModelPromise = fetch(CORTICAL_MODEL_URL)
-      .then((res) => {
+    engineCache.corticalModelPromise = Promise.all([
+      fetch(CORTICAL_MODEL_URL).then((res) => {
         if (!res.ok) throw new Error('Failed to load distilled TRIBE v2 cortical model');
         return res.json();
-      })
-      .then((raw) => {
-        const encRaw = raw.ffa_encoder || null;
-        let ffaEncoder = null;
-        if (encRaw) {
+      }),
+      fetch(FFA_KERNEL_URL)
+        .then((res) => (res.ok ? res.arrayBuffer() : null))
+        .catch(() => null),
+    ]).then(([raw, kernelBuf]) => {
+      const encRaw = raw.ffa_encoder || null;
+      let ffaEncoder = null;
+      if (encRaw) {
+        const parsedKernel = kernelBuf ? parseFfaKernelBinary(kernelBuf) : null;
+        if (parsedKernel && parsedKernel.magic === 'PFK3') {
+          ffaEncoder = {
+            version: encRaw.version || 'v4.0-tri-stream-spherical-rbf',
+            feature_weights: encRaw.feature_weights,
+            dino_pca_mean: Float64Array.from(encRaw.dino_pca_mean),
+            dino_pca_components: decodePackedInt8Matrix(encRaw.dino_pca_components),
+            geom_mean: Float64Array.from(encRaw.geom_mean),
+            geom_std: Float64Array.from(encRaw.geom_std),
+            q_inv: decodePackedInt8Matrix(encRaw.q_inv),
+            gamma_tri: encRaw.gamma_tri,
+            gamma_vit: encRaw.gamma_vit,
+            gamma_pure: encRaw.gamma_pure,
+            norm_tri: encRaw.norm_tri,
+            norm_vit: encRaw.norm_vit,
+            norm_pure: encRaw.norm_pure,
+            w_lin: decodePackedInt8(encRaw.w_lin),
+            b_lin: encRaw.b_lin,
+            ensemble_betas: encRaw.ensemble_betas,
+            post_debias_w: Float64Array.from(encRaw.post_debias_w),
+            ens_norm: encRaw.ens_norm,
+            calibration: encRaw.calibration || { center_100: 58.0, scale_100: 15.5 },
+            kernel: parsedKernel,
+          };
+        } else if (parsedKernel && parsedKernel.magic === 'PFK2') {
           ffaEncoder = {
             arch: encRaw.arch,
             feature_weights: encRaw.feature_weights,
+            el_pca_mean: Float64Array.from(encRaw.el_pca_mean),
+            el_pca_components: decodePackedInt8Matrix(encRaw.el_pca_components),
             geom_mean: Float64Array.from(encRaw.geom_mean),
             geom_std: Float64Array.from(encRaw.geom_std),
-            face_centroid_w600k: Float64Array.from(encRaw.face_centroid_w600k),
-            typ_mean: encRaw.typ_mean,
-            typ_std: encRaw.typ_std,
-            beta_lin: encRaw.beta_lin,
-            beta_mlp: encRaw.beta_mlp,
+            q_inv: decodePackedInt8Matrix(encRaw.q_inv),
+            w_deb: Float64Array.from(encRaw.w_deb),
+            bias_dual_norm: encRaw.bias_dual_norm,
+            bias_pure_norm: encRaw.bias_pure_norm,
             w_lin: decodePackedInt8(encRaw.w_lin),
             b_lin: encRaw.b_lin,
-            mlp_W1: decodePackedInt8Matrix(encRaw.mlp_W1),
-            mlp_b1: Float64Array.from(encRaw.mlp_b1),
-            mlp_w2: Float64Array.from(encRaw.mlp_w2),
-            mlp_b2: encRaw.mlp_b2,
+            beta_dual: encRaw.beta_dual,
+            beta_pure: encRaw.beta_pure,
+            beta_lin: encRaw.beta_lin,
             ens_mean: encRaw.ens_mean,
             ens_std: encRaw.ens_std,
+            kernel: parsedKernel,
           };
         }
-        const decoded = {
-          version: raw.version,
-          n_vertices: raw.n_vertices,
-          sample_names: raw.sample_names || [],
-          mean_bold: decodePackedInt8(raw.mean_bold),
-          eigenmodes: (raw.eigenmodes || []).map(decodePackedInt8),
-          sample_mode_coords: raw.sample_mode_coords || {},
-          roi_baseline_means: raw.roi_baseline_means || {},
-          visual_prototypes: raw.visual_prototypes || {},
-          ffa_encoder: ffaEncoder,
-          observer_profiles: raw.observer_profiles || { typical: DEFAULT_OBSERVER_PROFILE },
-          calibration_meta: raw.calibration_meta || {},
+      }
+
+      const ofsRaw = raw.observer_face_space || null;
+      let observerFaceSpace = null;
+      if (ofsRaw) {
+        const prefHeads = {};
+        for (const [cohort, hd] of Object.entries(ofsRaw.preference_heads || {})) {
+          if (hd && hd.w) {
+            prefHeads[cohort] = {
+              gain: hd.gain || 0,
+              bias: hd.bias || 0,
+              w: decodePackedInt8(hd.w),
+            };
+          }
+        }
+        observerFaceSpace = {
+          diet_races: ofsRaw.diet_races || [],
+          diet_clip_weight: ofsRaw.diet_clip_weight ?? 0.65,
+          diet_prototypes: decodePackedInt8Matrix(ofsRaw.diet_prototypes),
+          diet_stats: ofsRaw.diet_stats || {},
+          dimorphism_clip_weight: ofsRaw.dimorphism_clip_weight ?? 0.65,
+          dimorphism_dino_weight: ofsRaw.dimorphism_dino_weight ?? 0.45,
+          dimorphism_el_weight: ofsRaw.dimorphism_el_weight ?? 0.6,
+          dimorphism_axis: decodePackedInt8(ofsRaw.dimorphism_axis),
+          dimorphism_mean: ofsRaw.dimorphism_mean ?? 0,
+          dimorphism_std: Math.max(1e-4, ofsRaw.dimorphism_std ?? 1),
+          preference_heads: prefHeads,
         };
-        engineCache.corticalModel = decoded;
-        return decoded;
-      });
+      }
+
+      const decoded = {
+        version: raw.version,
+        n_vertices: raw.n_vertices,
+        sample_names: raw.sample_names || [],
+        mean_bold: decodePackedInt8(raw.mean_bold),
+        eigenmodes: (raw.eigenmodes || []).map(decodePackedInt8),
+        sample_mode_coords: raw.sample_mode_coords || {},
+        roi_baseline_means: raw.roi_baseline_means || {},
+        visual_prototypes: raw.visual_prototypes || {},
+        visual_prototype_space: raw.visual_prototype_space || 'clip_b32_512_plus_dinov2_s_768',
+        ffa_encoder: ffaEncoder,
+        observer_face_space: observerFaceSpace,
+        observer_profiles: raw.observer_profiles || { typical: DEFAULT_OBSERVER_PROFILE },
+        benchmarks_summary: raw.benchmarks_summary || {},
+        calibration_meta: raw.calibration_meta || {},
+      };
+      engineCache.corticalModel = decoded;
+      return decoded;
+    });
   }
   return engineCache.corticalModelPromise;
 }
@@ -556,8 +780,8 @@ async function ensureModelsLoaded(onProgress = null) {
       if (onProgress) {
         onProgress({
           stage: 'init',
-          progress: 10,
-          message: 'Loading WebFace600K FFA, 478-landmark 3D face, segmentation & MobileNetV3-Large encoders...',
+          progress: 8,
+          message: 'Loading WebFace600K FFA, Meta DINOv2-Small, OpenAI CLIP ViT-B/32 & 478-landmark 3D encoders...',
         });
       }
 
@@ -566,14 +790,30 @@ async function ensureModelsLoaded(onProgress = null) {
       ort.env.wasm.numThreads = 1;
       ort.env.wasm.proxy = false;
 
-      const [vision, corticalModel, webfaceSession] = await Promise.all([
+      // Parallel HTTP/2 + Cache API fetches (browser caches permanently after first load)
+      const [vision, corticalModel, wfBytes, dinoBytes, clipBytes] = await Promise.all([
         FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_DIR),
         loadCorticalModel(),
-        ort.InferenceSession.create(WEBFACE_ONNX_MODEL, {
-          executionProviders: ['wasm'],
-          graphOptimizationLevel: 'all',
-        }),
+        fetchCachedUint8(WEBFACE_ONNX_MODEL),
+        fetchCachedUint8(DINOV2_ONNX_MODEL),
+        fetchChunkedCachedUint8(CLIP_B32_PARTS),
       ]);
+
+      if (onProgress) {
+        onProgress({
+          stage: 'init',
+          progress: 18,
+          message: 'Compiling local WebAssembly neural sessions (WebFace600K · DINOv2 · CLIP ViT-B/32)...',
+        });
+      }
+
+      const ortOpts = {
+        executionProviders: ['wasm'],
+        graphOptimizationLevel: 'all',
+      };
+      const webfaceSession = await ort.InferenceSession.create(wfBytes, ortOpts);
+      const dinoSession = await ort.InferenceSession.create(dinoBytes, ortOpts);
+      const clipSession = await ort.InferenceSession.create(clipBytes, ortOpts);
 
       const createTask = async (factory, modelPath, extraOpts) => {
         try {
@@ -591,7 +831,7 @@ async function ensureModelsLoaded(onProgress = null) {
         }
       };
 
-      const [faceLandmarker, imageSegmenter, imageEmbedder] = await Promise.all([
+      const [faceLandmarker, imageSegmenter] = await Promise.all([
         createTask(FaceLandmarker, FACE_LANDMARKER_MODEL, {
           numFaces: 3,
           minFaceDetectionConfidence: 0.35,
@@ -603,16 +843,16 @@ async function ensureModelsLoaded(onProgress = null) {
           outputCategoryMask: false,
           outputConfidenceMasks: true,
         }),
-        createTask(ImageEmbedder, IMAGE_EMBEDDER_MODEL, {
-          l2Normalize: true,
-        }),
       ]);
 
       engineCache.faceLandmarker = faceLandmarker;
       engineCache.imageSegmenter = imageSegmenter;
-      engineCache.imageEmbedder = imageEmbedder;
       engineCache.webfaceSession = webfaceSession;
       engineCache.webfaceInputName = webfaceSession.inputNames[0];
+      engineCache.dinoSession = dinoSession;
+      engineCache.dinoInputName = dinoSession.inputNames[0];
+      engineCache.clipSession = clipSession;
+      engineCache.clipInputName = clipSession.inputNames[0];
       engineCache.corticalModel = corticalModel;
       engineCache.ready = true;
       return engineCache;
@@ -629,7 +869,7 @@ export function warmupPerceptionModels() {
 }
 
 export function getPerceptionEngineStatus() {
-  return { ready: engineCache.ready, version: engineCache.corticalModel?.version || 'v3.0' };
+  return { ready: engineCache.ready, version: engineCache.corticalModel?.version || '4.0-tri-stream-foundation' };
 }
 
 export const warmupCorticaModels = warmupPerceptionModels;
@@ -986,10 +1226,10 @@ async function extractWebFace600kEmbedding(models, canvas, lms) {
 }
 
 /**
- * Extract roll-rectified, V4 chromatic-adapted, soft-elliptical-masked 224x224
- * flip-averaged MobileNetV3-Large embedding (1280-D). Matches expand_corpus_v3.py::make_ffa_crop!
+ * Extract roll-rectified 224x224 holistic portrait crop (exact bit-parity with
+ * extract_v4_foundation.py::make_holistic_crop_224 for OpenAI CLIP ViT-B/32 & Meta DINOv2-Small).
  */
-function extractFfaVisualEmbedding(imageEmbedder, canvas, lms) {
+function makeHolisticCrop224(canvas, lms) {
   const w = canvas.width;
   const h = canvas.height;
   const lx = 0.5 * (lms[33].x + lms[133].x) * w;
@@ -1004,13 +1244,10 @@ function extractFfaVisualEmbedding(imageEmbedder, canvas, lms) {
   const rollRad = Math.atan2(dy, dx);
   const cosR = Math.cos(rollRad);
   const sinR = Math.sin(rollRad);
-  const cx = midX - sinR * (0.34 * iod);
-  const cy = midY + cosR * (0.34 * iod);
-  const sc = 224.0 / (3.15 * iod);
+  const cx = midX - sinR * (0.28 * iod);
+  const cy = midY + cosR * (0.28 * iod);
+  const sc = 224.0 / (3.65 * iod);
 
-  // Match OpenCV getRotationMatrix2D((cx,cy), roll_deg, sc) + shift (112-cx, 112-cy):
-  // OpenCV positive angle rotates counter-clockwise on screen (reversing clockwise roll_deg):
-  // x' = a*(x - cx) + b*(y - cy) + 112, y' = -b*(x - cx) + a*(y - cy) + 112, a=sc*cos(roll), b=sc*sin(roll)
   const crop = document.createElement('canvas');
   crop.width = 224;
   crop.height = 224;
@@ -1023,60 +1260,33 @@ function extractFfaVisualEmbedding(imageEmbedder, canvas, lms) {
   ctx.translate(-cx, -cy);
   ctx.drawImage(canvas, 0, 0);
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  return ctx.getImageData(0, 0, 224, 224).data;
+}
 
-  // Apply V4 42% chromatic constancy adaptation + soft elliptical vignette to neutral 128
-  const imgData = ctx.getImageData(0, 0, 224, 224);
-  const data = imgData.data;
-  let sumR = 0, sumG = 0, sumB = 0, cnt = 0;
-  for (let i = 0; i < 224 * 224; i++) {
-    if (FFA_INNER_MASK[i]) {
-      const p = i * 4;
-      sumR += data[p];
-      sumG += data[p + 1];
-      sumB += data[p + 2];
-      cnt++;
-    }
-  }
-  const mR = Math.max(20.0, sumR / Math.max(1, cnt));
-  const mG = Math.max(20.0, sumG / Math.max(1, cnt));
-  const mB = Math.max(20.0, sumB / Math.max(1, cnt));
-  const mY = 0.299 * mR + 0.587 * mG + 0.114 * mB;
-  const gR = 1.0 + 0.42 * (clamp((mY * 1.12) / mR, 0.84, 1.20) - 1.0);
-  const gG = 1.0 + 0.42 * (clamp((mY * 0.98) / mG, 0.84, 1.20) - 1.0);
-  const gB = 1.0 + 0.42 * (clamp((mY * 0.86) / mB, 0.84, 1.20) - 1.0);
-
-  for (let i = 0; i < 224 * 224; i++) {
+/**
+ * Extract 512-D OpenAI CLIP ViT-B/32 (INT8 ONNX WASM) holistic visual-semantic embedding.
+ */
+async function extractClipB32Embedding(models, cropRgba) {
+  const area = 224 * 224;
+  const tensorData = new Float32Array(3 * area);
+  const inv255 = 1.0 / 255.0;
+  const m0 = 0.48145466, m1 = 0.4578275, m2 = 0.40821073;
+  const s0 = 1.0 / 0.26862954, s1 = 1.0 / 0.26130258, s2 = 1.0 / 0.27577711;
+  for (let i = 0; i < area; i++) {
     const p = i * 4;
-    const alpha = FFA_ELL_ALPHA[i];
-    const r = clamp(data[p] * gR, 0, 255);
-    const g = clamp(data[p + 1] * gG, 0, 255);
-    const b = clamp(data[p + 2] * gB, 0, 255);
-    data[p] = Math.round(clamp(r * alpha + 128.0 * (1.0 - alpha), 0, 255));
-    data[p + 1] = Math.round(clamp(g * alpha + 128.0 * (1.0 - alpha), 0, 255));
-    data[p + 2] = Math.round(clamp(b * alpha + 128.0 * (1.0 - alpha), 0, 255));
-    data[p + 3] = 255;
+    tensorData[i] = (cropRgba[p] * inv255 - m0) * s0;
+    tensorData[area + i] = (cropRgba[p + 1] * inv255 - m1) * s1;
+    tensorData[2 * area + i] = (cropRgba[p + 2] * inv255 - m2) * s2;
   }
-  ctx.putImageData(imgData, 0, 0);
-
-  // Horizontal mirror copy for flip-averaged bilateral visual invariance
-  const flip = document.createElement('canvas');
-  flip.width = 224;
-  flip.height = 224;
-  const fctx = flip.getContext('2d');
-  fctx.translate(224, 0);
-  fctx.scale(-1, 1);
-  fctx.drawImage(crop, 0, 0);
-
-  const e1 = imageEmbedder.embed(crop)?.embeddings?.[0]?.floatEmbedding;
-  const e2 = imageEmbedder.embed(flip)?.embeddings?.[0]?.floatEmbedding;
-  if (!e1 || !e2) return null;
-
-  const emb = new Float64Array(e1.length);
+  const out = await models.clipSession.run({
+    [models.clipInputName]: new ort.Tensor('float32', tensorData, [1, 3, 224, 224]),
+  });
+  const vec = out[Object.keys(out)[0]].data;
+  const emb = new Float64Array(vec.length);
   let normSq = 0;
-  for (let i = 0; i < e1.length; i++) {
-    const s = e1[i] + e2[i];
-    emb[i] = s;
-    normSq += s * s;
+  for (let i = 0; i < vec.length; i++) {
+    emb[i] = vec[i];
+    normSq += vec[i] * vec[i];
   }
   const invNorm = 1.0 / Math.max(1e-8, Math.sqrt(normSq));
   for (let i = 0; i < emb.length; i++) emb[i] *= invNorm;
@@ -1084,73 +1294,307 @@ function extractFfaVisualEmbedding(imageEmbedder, canvas, lms) {
 }
 
 /**
- * Run Cortica v3.0 Invariant Dual-Head FFA/mOFC Cortical Encoder:
- *  - Head A: Multi-Objective Identity & Demographic-Invariant Linear Encoder
- *  - Head B: Knowledge-Distilled Fair & Identity-Consistent MLP-64
+ * Extract 768-D Meta DINOv2-Small (INT8 ONNX WASM) CLS + PatchMean 3D/texture embedding.
  */
-function predictFfaNeuralCore(w600k, elFfa, geomVec, ffaEncoder) {
-  if (!ffaEncoder || !w600k || !elFfa) {
-    return { z_ffa: 0.0, ffa_core_100: 56.0, lin_z: 0.0, mlp_z: 0.0, typ_z: 0.0 };
+async function extractDinoV2SmallEmbedding(models, cropRgba) {
+  const area = 224 * 224;
+  const tensorData = new Float32Array(3 * area);
+  const inv255 = 1.0 / 255.0;
+  const m0 = 0.485, m1 = 0.456, m2 = 0.406;
+  const s0 = 1.0 / 0.229, s1 = 1.0 / 0.224, s2 = 1.0 / 0.225;
+  for (let i = 0; i < area; i++) {
+    const p = i * 4;
+    tensorData[i] = (cropRgba[p] * inv255 - m0) * s0;
+    tensorData[area + i] = (cropRgba[p + 1] * inv255 - m1) * s1;
+    tensorData[2 * area + i] = (cropRgba[p + 2] * inv255 - m2) * s2;
   }
+  const out = await models.dinoSession.run({
+    [models.dinoInputName]: new ort.Tensor('float32', tensorData, [1, 3, 224, 224]),
+  });
+  const tOut = out[Object.keys(out)[0]];
+  const data = tOut.data;
+  const nTokens = tOut.dims?.[1] || Math.floor(data.length / 384);
+  const hidden = tOut.dims?.[2] || 384;
+  const nPatches = Math.max(1, nTokens - 1);
+
+  const emb = new Float64Array(hidden * 2);
+  for (let c = 0; c < hidden; c++) emb[c] = data[c]; // CLS token
+  for (let t = 1; t < nTokens; t++) {
+    const off = t * hidden;
+    for (let c = 0; c < hidden; c++) emb[hidden + c] += data[off + c];
+  }
+  const invP = 1.0 / nPatches;
+  for (let c = 0; c < hidden; c++) emb[hidden + c] *= invP;
+
+  let normSq = 0;
+  for (let i = 0; i < emb.length; i++) normSq += emb[i] * emb[i];
+  const invNorm = 1.0 / Math.max(1e-8, Math.sqrt(normSq));
+  for (let i = 0; i < emb.length; i++) emb[i] *= invNorm;
+  return emb;
+}
+
+/**
+ * Compute continuous Valentine (1991) / Golby (2001) visual-diet face-space affinities,
+ * race-invariant facial-dimorphism score, and empirical MEBeauty per-rater observer preference shifts.
+ */
+function computeObserverFaceSpaceCoords(w600k, clipB32, dino256, xRawU, ofs) {
+  const dietAffinities = {};
+  const obsPrefShifts = {};
+  let femScore = 0.0;
+  if (!ofs || !w600k) {
+    return { diet_affinities: dietAffinities, fem_score: femScore, obs_pref_shifts: obsPrefShifts };
+  }
+
+  // 1. Continuous 6-race Visual-Diet Prototypes in L2-normalized [w600k, clip_b32 * diet_clip_weight]
+  const races = ofs.diet_races || [];
+  const protos = ofs.diet_prototypes;
+  if (protos && races.length === protos.rows && clipB32) {
+    const cW = ofs.diet_clip_weight ?? 0.65;
+    const dLen = w600k.length + clipB32.length;
+    const dietVec = new Float64Array(dLen);
+    let dNormSq = 0;
+    for (let i = 0; i < w600k.length; i++) {
+      dietVec[i] = w600k[i];
+      dNormSq += w600k[i] * w600k[i];
+    }
+    for (let i = 0; i < clipB32.length; i++) {
+      const v = clipB32[i] * cW;
+      dietVec[w600k.length + i] = v;
+      dNormSq += v * v;
+    }
+    const dInv = 1.0 / Math.max(1e-8, Math.sqrt(dNormSq));
+    for (let i = 0; i < dLen; i++) dietVec[i] *= dInv;
+
+    const cols = Math.min(dLen, protos.cols);
+    for (let r = 0; r < races.length; r++) {
+      const rKey = races[r];
+      let dot = 0;
+      const off = r * protos.cols;
+      for (let c = 0; c < cols; c++) dot += dietVec[c] * protos.data[off + c];
+      const st = ofs.diet_stats?.[rKey] || { mean: 0, std: 1 };
+      const z = (dot - st.mean) / Math.max(1e-4, st.std);
+      dietAffinities[rKey] = round3(Math.tanh(z * 0.65));
+    }
+  }
+
+  // 2. Race-invariant Facial Dimorphism Axis in [w600k, clip_b32 * 0.65, dino_256 * 0.45]
+  const axis = ofs.dimorphism_axis;
+  if (axis && clipB32 && dino256) {
+    const cW = ofs.dimorphism_clip_weight ?? 0.65;
+    const dW = ofs.dimorphism_dino_weight ?? 0.45;
+    let dot = 0;
+    const nW = Math.min(w600k.length, 512);
+    for (let i = 0; i < nW; i++) dot += w600k[i] * axis[i];
+    const nC = Math.min(clipB32.length, Math.max(0, axis.length - 512));
+    for (let i = 0; i < nC; i++) dot += clipB32[i] * cW * axis[512 + i];
+    const nD = Math.min(dino256.length, Math.max(0, axis.length - 1024));
+    for (let i = 0; i < nD; i++) dot += dino256[i] * dW * axis[1024 + i];
+    const zFem = (dot - (ofs.dimorphism_mean ?? 0)) / Math.max(1e-4, ofs.dimorphism_std ?? 1);
+    femScore = round3(Math.tanh(zFem * 0.65));
+  }
+
+  // 3. Empirical MEBeauty per-rater demographic preference residual heads (zero for Typical Brain!)
+  const prefHeads = ofs.preference_heads || {};
+  if (xRawU) {
+    for (const [cohort, hd] of Object.entries(prefHeads)) {
+      if (!hd?.w || !hd.gain) continue;
+      let dot = hd.bias || 0;
+      const len = Math.min(xRawU.length, hd.w.length);
+      for (let i = 0; i < len; i++) dot += xRawU[i] * hd.w[i];
+      obsPrefShifts[cohort] = round4(hd.gain * Math.tanh(dot * 0.75));
+    }
+  }
+
+  return { diet_affinities: dietAffinities, fem_score: femScore, obs_pref_shifts: obsPrefShifts };
+}
+
+/**
+ * Run Perception v4.0 Invariant 4-Head Tri-Stream Spherical Full-Rank RBF Kernel (`PFK3`)
+ * (Tri-1302 + ViT-768 + Pure-FFA-512 + Fisher-Untangled Linear) + 19-D Post-Kernel Fairness Debiasing.
+ * Also projects continuous Valentine/Golby visual-diet, dimorphism, and empirical MEBeauty observer heads.
+ */
+function predictFfaNeuralCore(w600k, clipB32, dinoS, geomVec, corticalModel) {
+  const ffaEncoder = corticalModel?.ffa_encoder;
+  if (!ffaEncoder || !w600k || !clipB32 || !dinoS || ffaEncoder.kernel?.magic !== 'PFK3') {
+    return {
+      z_ffa: 0.0,
+      ffa_core_100: 58.0,
+      lin_z: 0.0,
+      rbf_tri_z: 0.0,
+      rbf_vit_z: 0.0,
+      rbf_pure_z: 0.0,
+      diet_affinities: {},
+      fem_score: 0.0,
+      obs_pref_shifts: {},
+    };
+  }
+
   const fw = ffaEncoder.feature_weights;
-  const nW = w600k.length;
-  const nE = elFfa.length;
-  const nG = geomVec.length;
-  const D = nW + nE + nG + 1;
+  const nW = w600k.length; // 512
+  const nC = clipB32.length; // 512
+  const pcaComp = ffaEncoder.dino_pca_components; // [256, 768]
+  const pcaMean = ffaEncoder.dino_pca_mean;
+  const nD = pcaComp.rows; // 256
+  const nDRaw = Math.min(dinoS.length, pcaComp.cols);
+
+  // 1. PCA-256 compress & L2-normalize Meta DINOv2-Small stream
+  const dinoCentered = new Float64Array(nDRaw);
+  for (let i = 0; i < nDRaw; i++) dinoCentered[i] = dinoS[i] - pcaMean[i];
+  const dino256 = new Float64Array(nD);
+  let dNormSq = 0;
+  for (let r = 0; r < nD; r++) {
+    let acc = 0;
+    const off = r * pcaComp.cols;
+    for (let c = 0; c < nDRaw; c++) acc += dinoCentered[c] * pcaComp.data[off + c];
+    dino256[r] = acc;
+    dNormSq += acc * acc;
+  }
+  const dInvNorm = 1.0 / Math.max(1e-8, Math.sqrt(dNormSq));
+  for (let r = 0; r < nD; r++) dino256[r] *= dInvNorm;
+
+  // 2. Assemble 1,302-D Tri-Stream feature vector X = [w600k(512), clip(512), dino256(256), geom_z(22)]
+  const nG = geomVec.length; // 22
+  const D = nW + nC + nD + nG;
   const X = new Float64Array(D);
-
-  let typDot = 0;
-  const cent = ffaEncoder.face_centroid_w600k;
-  for (let i = 0; i < nW; i++) {
-    X[i] = w600k[i] * fw.w600k;
-    typDot += w600k[i] * cent[i];
-  }
-  const typZ = clamp((typDot - ffaEncoder.typ_mean) / Math.max(1e-4, ffaEncoder.typ_std), -3.5, 3.5);
-
-  const elW = fw.el_ffa;
-  for (let i = 0; i < nE; i++) {
-    X[nW + i] = elFfa[i] * elW;
-  }
-
+  const wW = fw.w600k ?? 1.0;
+  const wC = fw.clip_b32 ?? 0.88;
+  const wD = fw.dino_256 ?? 0.72;
+  const wG = fw.geom_z ?? 0.028;
+  for (let i = 0; i < nW; i++) X[i] = w600k[i] * wW;
+  for (let i = 0; i < nC; i++) X[nW + i] = clipB32[i] * wC;
+  for (let i = 0; i < nD; i++) X[nW + nC + i] = dino256[i] * wD;
   const gMean = ffaEncoder.geom_mean;
   const gStd = ffaEncoder.geom_std;
-  const gW = fw.geom_z;
   for (let i = 0; i < nG; i++) {
-    const gz = clamp((geomVec[i] - gMean[i]) / Math.max(1e-4, gStd[i]), -3.5, 3.5);
-    X[nW + nE + i] = gz * gW;
+    X[nW + nC + nD + i] = clamp((geomVec[i] - gMean[i]) / Math.max(1e-4, gStd[i]), -3.5, 3.5) * wG;
   }
-  X[D - 1] = typZ * fw.typ_z;
 
-  // Head A: Multi-objective linear
-  let lin = ffaEncoder.b_lin;
+  // Unit-normalized X_raw_u (preserves demographic/visual cues solely for empirical observer preference heads)
+  let xRawNormSq = 0;
+  for (let c = 0; c < D; c++) xRawNormSq += X[c] * X[c];
+  const xRawInv = 1.0 / Math.max(1e-8, Math.sqrt(xRawNormSq));
+  const xRawU = new Float64Array(D);
+  for (let c = 0; c < D; c++) xRawU[c] = X[c] * xRawInv;
+
+  // 3. Project out 19-D unified invariance basis Q_inv and record bFeat for post-kernel fairness debiasing
+  const Q = ffaEncoder.q_inv; // [19, 1302]
+  const nQ = Q.rows;
+  const bFeat = new Float64Array(nQ);
+  for (let r = 0; r < nQ; r++) {
+    let dot = 0;
+    const off = r * Q.cols;
+    for (let c = 0; c < D; c++) dot += X[c] * Q.data[off + c];
+    bFeat[r] = dot;
+  }
+  const xInvRaw = new Float64Array(D);
+  for (let c = 0; c < D; c++) {
+    let sub = 0;
+    for (let r = 0; r < nQ; r++) sub += bFeat[r] * Q.data[r * Q.cols + c];
+    xInvRaw[c] = X[c] - sub;
+  }
+
+  // 4. Unit-sphere normalize Tri-1302 (xInv), ViT-768 (vInv, cols 512..1280), and Pure-FFA-512 (wInv, cols 0..512)
+  const K = ffaEncoder.kernel;
+  const vitStart = K.dVitStart || 512;
+  const vitEnd = K.dVitEnd || 1280;
+  const pureEnd = K.dW600k || 512;
+
+  let normSqPure = 0;
+  for (let c = 0; c < pureEnd; c++) normSqPure += xInvRaw[c] * xInvRaw[c];
+  let normSqVit = 0;
+  for (let c = vitStart; c < vitEnd; c++) normSqVit += xInvRaw[c] * xInvRaw[c];
+  let normSqTri = 0;
+  for (let c = 0; c < D; c++) normSqTri += xInvRaw[c] * xInvRaw[c];
+
+  const invNormTri = 1.0 / Math.max(1e-8, Math.sqrt(normSqTri));
+  const invNormVit = 1.0 / Math.max(1e-8, Math.sqrt(normSqVit));
+  const invNormPure = 1.0 / Math.max(1e-8, Math.sqrt(normSqPure));
+
+  const xInv = new Float32Array(D);
+  const vInv = new Float32Array(vitEnd - vitStart);
+  const wInv = new Float32Array(pureEnd);
+  for (let c = 0; c < D; c++) xInv[c] = xInvRaw[c] * invNormTri;
+  for (let c = 0; c < pureEnd; c++) wInv[c] = xInvRaw[c] * invNormPure;
+  for (let c = vitStart; c < vitEnd; c++) vInv[c - vitStart] = xInvRaw[c] * invNormVit;
+
+  // 5. Single-pass PFK3 Shared-Bank Full-Rank Spherical RBF evaluation (~8ms in V8 JIT!)
+  const S = K.S;
+  const Sq = K.S_q;
+  const rowScales = K.row_scales;
+  const sNormTri = K.s_norm_tri;
+  const sNormVit = K.s_norm_vit;
+  const sNormPure = K.s_norm_pure;
+  const alphaTri = K.alpha_tri;
+  const alphaVit = K.alpha_vit;
+  const alphaPure = K.alpha_pure;
+  const gTri = ffaEncoder.gamma_tri;
+  const gVit = ffaEncoder.gamma_vit;
+  const gPure = ffaEncoder.gamma_pure;
+  const inv127 = 1.0 / 127.0;
+
+  let rawTri = 0;
+  let rawVit = 0;
+  let rawPure = 0;
+  for (let s = 0; s < S; s++) {
+    const off = s * D;
+    let dotP = 0;
+    let dotV = 0;
+    let dotT = 0;
+    for (let c = 0; c < pureEnd; c++) {
+      const sv = Sq[off + c];
+      dotP += wInv[c] * sv;
+      dotT += xInv[c] * sv;
+    }
+    for (let c = vitStart; c < vitEnd; c++) {
+      const sv = Sq[off + c];
+      dotV += vInv[c - vitStart] * sv;
+      dotT += xInv[c] * sv;
+    }
+    for (let c = vitEnd; c < D; c++) {
+      dotT += xInv[c] * Sq[off + c];
+    }
+    const sc = rowScales[s] * inv127;
+    const d2Tri = Math.max(0.0, 2.0 - 2.0 * ((dotT * sc) / sNormTri[s]));
+    const d2Vit = Math.max(0.0, 2.0 - 2.0 * ((dotV * sc) / sNormVit[s]));
+    const d2Pure = Math.max(0.0, 2.0 - 2.0 * ((dotP * sc) / sNormPure[s]));
+    rawTri += Math.exp(-gTri * d2Tri) * alphaTri[s];
+    rawVit += Math.exp(-gVit * d2Vit) * alphaVit[s];
+    rawPure += Math.exp(-gPure * d2Pure) * alphaPure[s];
+  }
+
+  const zTri = (rawTri - ffaEncoder.norm_tri.mean) / Math.max(1e-4, ffaEncoder.norm_tri.std);
+  const zVit = (rawVit - ffaEncoder.norm_vit.mean) / Math.max(1e-4, ffaEncoder.norm_vit.std);
+  const zPure = (rawPure - ffaEncoder.norm_pure.mean) / Math.max(1e-4, ffaEncoder.norm_pure.std);
+
+  // 6. Fisher-Untangled Invariant Linear Head + 19-D Post-Kernel Debiasing
+  let zLin = ffaEncoder.b_lin;
   const wLin = ffaEncoder.w_lin;
-  for (let i = 0; i < D; i++) lin += X[i] * wLin[i];
+  for (let c = 0; c < D; c++) zLin += xInv[c] * wLin[c];
 
-  // Head B: Distilled MLP-64 (tanh)
-  const W1 = ffaEncoder.mlp_W1;
-  const b1 = ffaEncoder.mlp_b1;
-  const w2 = ffaEncoder.mlp_w2;
-  let mlp = ffaEncoder.mlp_b2;
-  for (let r = 0; r < W1.rows; r++) {
-    let acc = b1[r];
-    const off = r * W1.cols;
-    for (let c = 0; c < D; c++) acc += X[c] * W1.data[off + c];
-    mlp += Math.tanh(acc) * w2[r];
-  }
+  let debias = 0;
+  const wDeb = ffaEncoder.post_debias_w;
+  for (let r = 0; r < nQ; r++) debias += bFeat[r] * wDeb[r];
 
-  const blend = ffaEncoder.beta_lin * lin + ffaEncoder.beta_mlp * mlp;
-  const zRaw = (blend - ffaEncoder.ens_mean) / Math.max(1e-4, ffaEncoder.ens_std);
-  // Soft tail saturation preserves full linearity over [-2.0, +2.0] while preventing extreme outlier drift
+  const betas = ffaEncoder.ensemble_betas || { tri: 0.42, vit: 0.28, pure: 0.18, lin: 0.12 };
+  const blend = betas.tri * zTri + betas.vit * zVit + betas.pure * zPure + betas.lin * zLin - debias;
+  const zRaw = (blend - ffaEncoder.ens_norm.mean) / Math.max(1e-4, ffaEncoder.ens_norm.std);
   const zFfa = Math.tanh(zRaw / 2.8) * 2.8;
-  // Map calibrated population z-score (0.0 = average in-the-wild adult) to 0–100 FFA structural core
-  const ffaCore100 = clamp(56.0 + 17.5 * zFfa, 18.0, 96.0);
+  const cal = ffaEncoder.calibration || { center_100: 58.0, scale_100: 15.5 };
+  const ffaCore100 = clamp(cal.center_100 + cal.scale_100 * zFfa, 18.0, 96.0);
+
+  // 7. Continuous Observer Face-Space Coordinates + Empirical MEBeauty Observer Preference Shifts
+  const obsCoords = computeObserverFaceSpaceCoords(w600k, clipB32, dino256, xRawU, corticalModel.observer_face_space);
 
   return {
     z_ffa: round4(zFfa),
     ffa_core_100: round1(ffaCore100),
-    lin_z: round4(lin),
-    mlp_z: round4(mlp),
-    typ_z: round4(typZ),
+    lin_z: round4(zLin),
+    rbf_tri_z: round4(zTri),
+    rbf_vit_z: round4(zVit),
+    rbf_pure_z: round4(zPure),
+    diet_affinities: obsCoords.diet_affinities,
+    fem_score: obsCoords.fem_score,
+    obs_pref_shifts: obsCoords.obs_pref_shifts,
   };
 }
 
@@ -1533,7 +1977,70 @@ function computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, s
   );
   const bgSeparationScore = clamp(0.60 * bgClutterScore + 0.40 * bokehScore, 18, 96);
 
-  // 4. Feature-to-Skin Contrast & Wardrobe / Neckline Definition (skin-tone invariant)
+  // 4. Skin-Tone-Invariant Anthropological & Neuroscience Cues (Porcheron 2013/2017; Matts & Fink 2007; Stephen/Perrett 2009/2011)
+  const sampleLabPatch = (idxList, rad) => {
+    let sumL = 0, sumA = 0, sumB = 0, cnt = 0;
+    let patchHomSum = 0, patchHomN = 0;
+    for (let k = 0; k < idxList.length; k++) {
+      const lm = lms[idxList[k]];
+      if (!lm) continue;
+      const px = Math.round(lm.x * w);
+      const py = Math.round(lm.y * h);
+      const x0 = Math.max(0, px - rad);
+      const x1 = Math.min(w - 1, px + rad);
+      const y0 = Math.max(0, py - rad);
+      const y1 = Math.min(h - 1, py + rad);
+      let pL = 0, pA = 0, pB = 0, pSqL = 0, pSqA = 0, pSqB = 0, pCnt = 0;
+      for (let yy = y0; yy <= y1; yy++) {
+        const row = yy * w;
+        for (let xx = x0; xx <= x1; xx++) {
+          const id = row + xx;
+          const lv = L[id], av = A[id], bv = B[id];
+          pL += lv; pA += av; pB += bv;
+          pSqL += lv * lv; pSqA += av * av; pSqB += bv * bv;
+          pCnt++;
+        }
+      }
+      if (pCnt > 0) {
+        sumL += pL; sumA += pA; sumB += pB; cnt += pCnt;
+        const mL = pL / pCnt, mA = pA / pCnt, mB = pB / pCnt;
+        const vL = Math.max(0, pSqL / pCnt - mL * mL);
+        const vA = Math.max(0, pSqA / pCnt - mA * mA);
+        const vB = Math.max(0, pSqB / pCnt - mB * mB);
+        patchHomSum += Math.sqrt(vL + 0.6 * vA + 0.6 * vB);
+        patchHomN++;
+      }
+    }
+    if (cnt === 0) return { l: 55, a: 10, b: 14, hom: 4.0 };
+    return {
+      l: sumL / cnt,
+      a: sumA / cnt,
+      b: sumB / cnt,
+      hom: patchHomN > 0 ? patchHomSum / patchHomN : 4.0,
+    };
+  };
+
+  const rSkinPatch = Math.max(3, Math.round(iod * 0.10));
+  const rFeatPatch = Math.max(2, Math.round(iod * 0.06));
+  const pCheek = sampleLabPatch([117, 118, 346, 347, 50, 280], rSkinPatch);
+  const pFhd = sampleLabPatch([10, 151, 67, 297], rSkinPatch);
+  const pEye = sampleLabPatch([159, 145, 386, 374, 33, 263], rFeatPatch);
+  const pBrow = sampleLabPatch([70, 105, 107, 300, 334, 336], rFeatPatch);
+  const pLip = sampleLabPatch([13, 14, 0, 17, 78, 308], rFeatPatch);
+
+  const refSkinL = 0.65 * pCheek.l + 0.35 * pFhd.l;
+  const refSkinA = 0.65 * pCheek.a + 0.35 * pFhd.a;
+  const refSkinB = 0.65 * pCheek.b + 0.35 * pFhd.b;
+  const fitzpatrickItaDeg = (Math.atan2(refSkinL - 50.0, Math.max(1.0, Math.abs(refSkinB))) * 180) / Math.PI;
+  const denomSkinL = Math.max(18.0, refSkinL + 15.0);
+  const eyeLumContrast = (refSkinL - pEye.l) / denomSkinL;
+  const lipRedContrast = (pLip.a - refSkinA) / 25.0;
+  const browLumContrast = (refSkinL - pBrow.l) / denomSkinL;
+  const skinLabHomogeneity = clamp(1.0 - (0.65 * pCheek.hom + 0.35 * pFhd.hom) / 14.0, 0.0, 1.0);
+  const cheekOxygenationDelta = (pCheek.a - pFhd.a) / 10.0;
+  const carotenoidVitalityZ = (pCheek.b - Math.max(6.0, 18.0 - 0.12 * fitzpatrickItaDeg)) / 12.0;
+
+  // Feature-to-Skin Contrast & Wardrobe / Neckline Definition (skin-tone invariant)
   const eyeDarkDepth = 0.5 * (lEyeStats.darkDepth + rEyeStats.darkDepth);
   const lipAvgL = lipN > 0 ? lipL / lipN : avgSkinL;
   const featContrastRatio = clamp(
@@ -1541,7 +2048,15 @@ function computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, s
     0.08,
     0.80
   );
-  const facialContrastScore = clamp(32 + featContrastRatio * 142, 26, 95);
+  const facialContrastScore = clamp(
+    32 +
+      featContrastRatio * 108 +
+      clamp(eyeLumContrast, 0, 0.60) * 32 +
+      clamp(lipRedContrast, -0.05, 0.70) * 24 +
+      clamp(browLumContrast, 0, 0.50) * 14,
+    26,
+    95
+  );
   const wardAvgL = wardN > 0 ? wardLSum / wardN : avgSkinL;
   const bgAvgL = bgN > 0 ? bgLSum / bgN : 50;
   const subjectBgContrast = Math.abs(avgSkinL - bgAvgL);
@@ -1554,7 +2069,7 @@ function computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, s
     95
   );
 
-  // 5. Pose-Invariant 3D Structural Symmetry & Racially Unbiased Perspective Optics
+  // 5. Pose-Invariant 3D Structural Symmetry & Racially Unbiased Perspective Optics (Ward et al., 2018)
   const facialSymmetryScore = clamp(96 - Math.max(0, sym3dErr - 0.042) * 260, 40, 96);
 
   // Racially unbiased wide-angle selfie distortion (strictly camera proximity + depth foreshortening — NO nasal-width bias!)
@@ -1576,10 +2091,10 @@ function computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, s
     95
   );
 
-  // Skin vitality & evenness
+  // Skin homogeneity & ITA°-normalized chromatic vitality (Matts & Fink 2007; Stephen et al. 2009/2011)
   const cheekTextureGrad = skinGradSum / Math.max(1, skinGradN);
   const underEyeDarkContrast = Math.max(0, cheekAvg - uEyeAvg - 3.5);
-  const skinEvenness = clamp(
+  const macroSkinEvenness = clamp(
     93 -
       Math.max(0, cheekTextureGrad - 4.4) * 3.4 -
       underEyeDarkContrast * 2.0 -
@@ -1587,20 +2102,23 @@ function computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, s
     28,
     95
   );
-  const skinVitalityRaw = 0.40 * skinEvenness + 0.36 * exposureBalance + 0.24 * warmthScore;
+  const labHomScore = clamp(32 + skinLabHomogeneity * 63, 28, 95);
+  const skinEvenness = clamp(0.72 * macroSkinEvenness + 0.28 * labHomScore, 28, 95);
+  const skinVitalityRaw = 0.42 * skinEvenness + 0.34 * exposureBalance + 0.24 * warmthScore;
   const skinVitalityScore = clamp(
     Math.min(skinVitalityRaw, exposureBalance * 0.65 + 32, warmthScore * 0.70 + 30),
     26,
     95
   );
 
-  // 6. Real Expression & Affect Metrics (Ekman FACS-accurate, zero arched-brow or glasses bias!)
+  // 6. Real Expression & Affect Metrics (Ekman FACS-accurate + Duchenne ratio, zero arched-brow or glasses bias!)
   const smileL = bs.mouthSmileLeft || 0;
   const smileR = bs.mouthSmileRight || 0;
   const rawSmile = 0.5 * (smileL + smileR);
   const smileAsym = Math.abs(smileL - smileR);
   const eyeSquint = 0.5 * ((bs.eyeSquintLeft || 0) + (bs.eyeSquintRight || 0));
   const cheekSquint = 0.5 * ((bs.cheekSquintLeft || 0) + (bs.cheekSquintRight || 0));
+  const duchenneRatio = rawSmile > 0.08 ? clamp((cheekSquint * 0.6 + eyeSquint * 0.4) / Math.max(0.15, rawSmile), 0, 1.5) : 0;
   const duchenneBonus = rawSmile > 0.12 ? Math.min(0.18, (eyeSquint * 0.35 + cheekSquint * 0.55) * rawSmile) : 0;
   const smileWarmth = clamp(rawSmile * 0.92 + duchenneBonus - smileAsym * 0.18, 0, 1.0);
 
@@ -1780,6 +2298,7 @@ function computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, s
       pitch_ratio: round3(pitchRatio),
       smile_warmth: round2(smileWarmth),
       raw_smile: round3(rawSmile),
+      duchenne_ratio: round2(duchenneRatio),
       eye_openness: round2(eyeOpenness),
       gaze_directness: round2(gazeDirectness),
       gaze_deviation_deg: round1(totalGazeDevDeg),
@@ -1788,7 +2307,14 @@ function computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, s
       facial_symmetry_score: round1(facialSymmetryScore),
       proportion_perspective_score: round1(proportionPerspectiveScore),
       selfie_distortion_index: round3(selfieDistortionIndex),
+      skin_lab_homogeneity: round3(skinLabHomogeneity),
       skin_vitality_score: round1(skinVitalityScore),
+      fitzpatrick_ita_deg: round1(fitzpatrickItaDeg),
+      cheek_oxygenation_delta: round3(cheekOxygenationDelta),
+      carotenoid_vitality_z: round3(carotenoidVitalityZ),
+      eye_luminance_contrast: round3(eyeLumContrast),
+      lip_redness_contrast: round3(lipRedContrast),
+      brow_luminance_contrast: round3(browLumContrast),
       ocular_clarity_score: round1(ocularClarityScore),
       catchlight_score: round1(catchlightScore),
       facial_contrast_ratio: round3(featContrastRatio),
@@ -2008,259 +2534,23 @@ function buildCorticalMapAndWave(meshData, corticalModel, roiByKey, emotionMap, 
   };
 }
 
-function buildStrictTips(m, sub, profile) {
-  const actions = [];
-  const strengths = [];
-  let upside = 0;
-  const cg = profile?.cue_gains || DEFAULT_OBSERVER_PROFILE.cue_gains;
-  const valuesComposedNeutral = (cg.neutral_composure_bonus || 0) >= 0.45;
-
-  // 1. Averted Gaze (Critical #1 bottleneck)
-  if (m.gaze_directness < 0.76) {
-    const sev = (0.76 - m.gaze_directness) / 0.45;
-    const lift = round1(clamp(0.4 + sev * 0.85, 0.4, 1.1));
-    upside += lift;
-    actions.push({
-      priority: 1,
-      kind: 'action',
-      category: 'Eye Contact & Gaze',
-      life_domain: 'Warmth & Trust · Social Magnetism',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title: 'Lock eyes directly onto the camera lens',
-      body: `Your 3D-compensated gaze sits ~${Math.round(m.gaze_deviation_deg)}° off-lens (${Math.round(m.gaze_directness * 100)}% directness). Looking away suppresses pSTS/TPJ trust mirroring within 100ms. Lock eyes into the lens even when angling your shoulders slightly.`,
-      target_roi: 'pSTS / TPJ · aIns',
-      measured: `Gaze directness ${Math.round(m.gaze_directness * 100)}% · Yaw ${m.head_yaw_deg >= 0 ? '+' : ''}${m.head_yaw_deg}°`,
-    });
-  }
-
-  // 2. Overhead Shadows / Ceiling Glare / Lighting Defects
-  if (m.overhead_shadow_severity >= 0.24 || m.bg_top_hotspot_ratio > 0.025) {
-    const lift = round1(clamp(0.35 + m.overhead_shadow_severity * 1.0 + m.bg_top_hotspot_ratio * 5.5, 0.3, 1.1));
-    upside += lift;
-    actions.push({
-      priority: 1,
-      kind: 'action',
-      category: 'Lighting Direction',
-      life_domain: 'Warmth & Trust · Social Magnetism',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title: 'Kill harsh overhead lighting & eye-socket shadows',
-      body:
-        m.bg_top_hotspot_ratio > 0.025
-          ? 'An overhead ceiling fixture is visible and casts orbital shadows beneath your brow ridge. Switch off ceiling overheads and face a large indirect window at 30–45° so soft light illuminates both eyes.'
-          : 'Top-down illumination darkens the under-eye orbits and flattens catchlights. Move to soft eye-level indirect window light for smooth facial modeling.',
-      target_roi: 'FFA / OFA · pSTS / TPJ',
-      measured: `Orbital shadow ${m.overhead_shadow_severity.toFixed(2)} · Lighting ${sub.lighting}/100`,
-    });
-  } else if (m.lighting_symmetry < 0.72) {
-    const lift = round1(clamp(0.25 + (0.72 - m.lighting_symmetry) * 0.85, 0.2, 0.6));
-    upside += lift;
-    actions.push({
-      priority: 2,
-      kind: 'action',
-      category: 'Lighting Balance',
-      life_domain: 'Social Magnetism',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title: 'Add soft fill light to the shadow cheek',
-      body: 'Steep side-to-side luminance falloff leaves one cheek darker. Position a bright wall or open shade opposite your key light to restore balanced modeling.',
-      target_roi: 'FFA / OFA · mOFC',
-      measured: `Cheek balance ${Math.round(m.lighting_symmetry * 100)}% · Lighting ${sub.lighting}/100`,
-    });
-  } else if (sub.lighting >= 82) {
-    strengths.push({
-      priority: 5,
-      kind: 'strength',
-      category: 'Lighting Strength',
-      life_domain: 'Social Magnetism',
-      estimated_lift: 'Active Strength',
-      title: 'Clean, shadow-free directional light',
-      body: 'Periorbital illumination and cheek modeling are well balanced with clean eye catchlights.',
-      target_roi: 'FFA / OFA · mOFC',
-      measured: `Lighting ${sub.lighting}/100 · Orbital shadow ${m.overhead_shadow_severity.toFixed(2)}`,
-    });
-  }
-
-  // 3. Expression / Smile / Tension (observer-profile aware!)
-  if (m.facial_tension_index > 0.30 || (!valuesComposedNeutral && m.raw_smile < 0.06)) {
-    const smGain = cg.smile_expressive || 1.0;
-    const lift = round1(clamp((0.25 + (m.raw_smile < 0.05 ? 0.25 : 0.10) + m.facial_tension_index * 0.45) * smGain, 0.2, 0.8));
-    upside += lift;
-    actions.push({
-      priority: m.facial_tension_index > 0.30 ? 1 : 2,
-      kind: 'action',
-      category: 'Facial Expression',
-      life_domain: 'Warmth & Trust',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title:
-        m.facial_tension_index > 0.30
-          ? 'Release brow & lip tension before shooting'
-          : 'Add a relaxed micro-smile for 100ms warmth',
-      body:
-        m.facial_tension_index > 0.30
-          ? 'Measurable brow furrow or lip strain elevates threat-monitoring insula cues. Exhale, drop your shoulders, and soften your jaw before shooting.'
-          : `For ${profile.short_label} observers, subtle mouth-corner warmth with soft eye engagement boosts pSTS approachability without looking forced.`,
-      target_roi: 'pSTS / TPJ · mOFC',
-      measured: `Smile warmth ${Math.round(m.smile_warmth * 100)}% · Tension ${Math.round(m.facial_tension_index * 100)}%`,
-    });
-  }
-
-  // 4. Background Clutter & Optical Separation
-  if (m.bg_separation_score < 72) {
-    const lift = round1(clamp(0.25 + (72 - m.bg_separation_score) / 72, 0.2, 0.9));
-    upside += lift;
-    actions.push({
-      priority: 1,
-      kind: 'action',
-      category: 'Background Fluency',
-      life_domain: 'Attention & Memorability · Career Poise',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title: 'Simplify busy background edges for instant focus',
-      body: `Competing background edges (density ${m.bg_edge_density.toFixed(3)}, bokeh ${m.bg_bokeh_ratio.toFixed(1)}×) divide early V1–V4 visual cortex attention. Step 6+ feet away from busy walls or foliage and use portrait depth-of-field.`,
-      target_roi: 'V1–V4 Selectivity · Salience',
-      measured: `Background separation ${m.bg_separation_score}/100 · Bokeh ${m.bg_bokeh_ratio.toFixed(1)}×`,
-    });
-  } else if (m.bg_separation_score >= 84) {
-    strengths.push({
-      priority: 5,
-      kind: 'strength',
-      category: 'Figure-Ground Fluency',
-      life_domain: 'Attention & Memorability',
-      estimated_lift: 'Active Strength',
-      title: 'Clean optical background separation',
-      body: 'Minimal competing background edges keep early visual attention locked squarely on your face.',
-      target_roi: 'V1–V4 Selectivity',
-      measured: `Background separation ${m.bg_separation_score}/100 · Bokeh ${m.bg_bokeh_ratio.toFixed(1)}×`,
-    });
-  }
-
-  // 5. Camera Roll / Pose / Wide-Angle Distance / Headroom
-  if (
-    Math.abs(m.head_roll_deg) > 5.0 ||
-    Math.abs(m.head_pitch_deg) > 10.5 ||
-    Math.abs(m.head_yaw_deg) > 17.5 ||
-    m.selfie_distortion_index > 0.24 ||
-    m.headroom_ratio > 0.25 ||
-    m.headroom_ratio < 0.02
-  ) {
-    const lift = round1(
-      clamp(
-        0.2 +
-          Math.max(0, Math.abs(m.head_roll_deg) - 5.0) * 0.04 +
-          m.selfie_distortion_index * 0.75 +
-          Math.max(0, Math.abs(m.head_yaw_deg) - 17.5) * 0.025,
-        0.2,
-        0.7
-      )
-    );
-    upside += lift;
-    const issues = [];
-    if (Math.abs(m.head_roll_deg) > 5.0) issues.push(`tilt (${m.head_roll_deg >= 0 ? '+' : ''}${m.head_roll_deg}° roll)`);
-    if (Math.abs(m.head_yaw_deg) > 17.5) issues.push(`strong head turn (${m.head_yaw_deg >= 0 ? '+' : ''}${m.head_yaw_deg}° yaw)`);
-    if (Math.abs(m.head_pitch_deg) > 10.5) issues.push(`off-level pitch (${m.head_pitch_deg >= 0 ? '+' : ''}${m.head_pitch_deg}°)`);
-    if (m.selfie_distortion_index > 0.24) issues.push(`close-range wide-angle lens proximity (${m.selfie_distortion_index.toFixed(2)})`);
-    if (m.headroom_ratio > 0.25) issues.push(`excessive empty headroom (${Math.round(m.headroom_ratio * 100)}%)`);
-    if (m.headroom_ratio < 0.02) issues.push('tightly cropped forehead/crown');
-
-    actions.push({
-      priority: 2,
-      kind: 'action',
-      category: 'Camera Optics & Pose',
-      life_domain: 'Career & Competence · Poise',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title: 'Refine eye-level framing, lens distance & horizon level',
-      body: `Measured ${issues.join(', ')}. Place the lens at eye height, step back 4–5 feet using 2×–3× portrait focal length to flatten perspective, and keep the horizon level.`,
-      target_roi: 'dmPFC / IFG · FFA',
-      measured: `Pose ${m.head_yaw_deg}° yaw / ${m.head_pitch_deg}° pitch / ${m.head_roll_deg}° roll · Framing ${sub.framing}/100`,
-    });
-  }
-
-  // 6. Ocular Sharpness / Catchlights / Color Balance
-  if (m.ocular_clarity_score < 70) {
-    const lift = round1(clamp(0.25 + (70 - m.ocular_clarity_score) / 65, 0.2, 0.8));
-    upside += lift;
-    actions.push({
-      priority: 1,
-      kind: 'action',
-      category: 'Ocular Focus & Catchlights',
-      life_domain: 'Attention & Memorability · Magnetism',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title: 'Sharpen eye focus & restore corneal catchlights',
-      body: `Soft ocular detail (sharpness ${m.sharpness_score}/100, catchlight ${m.catchlight_score}/100) dampens FFA encoding. Clean the camera lens, angle glasses slightly away from direct glare if worn, face natural light, and tap-focus on the eyes.`,
-      target_roi: 'FFA / OFA · Salience',
-      measured: `Ocular clarity ${m.ocular_clarity_score}/100 · Sharpness ${m.sharpness_score}/100`,
-    });
-  }
-
-  if (m.exposure_balance < 78 || m.warmth_score < 70 || m.dynamic_range_score < 68) {
-    const lift = round1(clamp(0.2 + (78 - Math.min(m.exposure_balance, m.warmth_score, m.dynamic_range_score)) / 95, 0.2, 0.6));
-    upside += lift;
-    actions.push({
-      priority: 2,
-      kind: 'action',
-      category: 'Exposure & Color Balance',
-      life_domain: 'Warmth & Trust · Social Magnetism',
-      estimated_lift: `+${lift.toFixed(1)} pts`,
-      title: 'Balance exposure & artificial color cast',
-      body: 'Mixed indoor lighting or flat exposure dulls skin radiance. Step into soft natural window light or open shade for clean tonal depth.',
-      target_roi: 'mOFC · V1–V4',
-      measured: `Exposure ${m.exposure_balance}/100 · Color balance ${m.warmth_score}/100 · Range ${m.dynamic_range_score}/100`,
-    });
-  }
-
-  actions.sort((a, b) => a.priority - b.priority);
-  const combined = [...actions.slice(0, 4)];
-  if (combined.length < 4 && strengths.length > 0) {
-    combined.push(strengths[0]);
-  }
-  if (combined.length === 0) {
-    combined.push({
-      priority: 3,
-      kind: 'action',
-      category: 'Fine Polish',
-      life_domain: 'Magnetic Mastery',
-      estimated_lift: '+0.2 pts',
-      title: 'Preserve studio light while refining micro-pose poise',
-      body: 'Core optical and cortical benchmarks are already strong. Subtle catchlight brightness and relaxed shoulder alignment offer the final incremental polish.',
-      target_roi: 'FFA / OFA · mOFC',
-      measured: `Presentation ${round1(0.24 * sub.lighting + 0.22 * sub.framing + 0.24 * sub.expression + 0.16 * sub.clarity_contrast + 0.14 * sub.facial_vitality)}/100`,
-    });
-  }
-
-  return {
-    tips: combined.slice(0, 5),
-    upside: round1(clamp(upside, 0.1, 2.8)),
-  };
-}
-
-/**
- * Pure, fast (<5ms) Dual-Stream Cortical & Observer-Brain Projection!
- * Takes pre-extracted portrait signals (`baseSignals`) and projects them through
- * any chosen observer demographic brain profile (`typical`, `female`, `east_asian`, etc.).
- */
-export function projectCorticalResult(baseSignals, meshData, corticalModel, observerProfileId = 'typical') {
-  const profile = getObserverProfile(corticalModel, observerProfileId);
+function computeObserverScalarCore(baseSignals, profile, meshRoiMeta = {}) {
   const cg = profile.cue_gains || DEFAULT_OBSERVER_PROFILE.cue_gains;
   const rw = profile.roi_weights || DEFAULT_OBSERVER_PROFILE.roi_weights;
-
   const m = baseSignals.metrics;
   const sub = baseSignals.subscores;
   const ffaCore100 = baseSignals.ffa_core_100;
-  const zFfa = baseSignals.z_ffa;
   const modeWeights = baseSignals.mode_weights || [0, 0, 0, 0, 0];
-  const name = baseSignals.portrait_name || 'portrait.jpg';
 
-  // Visual-basis TRIBE v2 cortical alignment cue (subtle, bounded)
   const visualPriorShift = clamp(-modeWeights[0] * 120, -3.0, 3.0);
 
-  // Observer-modulated affective & perceptual cue gains (anchored in PSA001 N=11,570 & cross-cultural fMRI!)
   const valuesComposedNeutral = (cg.neutral_composure_bonus || 0) >= 0.45;
   const isComposedNeutral = m.raw_smile < 0.14 && m.facial_tension_index < 0.28 && m.gaze_directness >= 0.78;
   const composedBonus = isComposedNeutral ? (cg.neutral_composure_bonus || 0) * 8.5 : 0;
 
-  // Smile responsiveness scales cleanly around neutral 52 according to observer's empirical smile-trust coupling
   const smileBase = clamp(48 + 47 * Math.tanh(m.smile_warmth * 2.1 + m.raw_smile * 1.15), 46, 95);
   const smileObserved = clamp(54 + (smileBase - 54) * (1.0 + ((cg.smile_expressive || 1.0) - 1.0) * 1.55) + composedBonus, 32, 96);
 
-  // Ocular clarity & skin radiance gains (Blais 2008 ocular fixation; Coetzee 2014 skin radiance)
   const ocularObserved = clamp(56 + (m.ocular_clarity_score - 56) * (1.0 + ((cg.ocular_symmetry || 1.0) - 1.0) * 1.45), 22, 96);
   const skinObserved = clamp(56 + (m.skin_vitality_score - 56) * (1.0 + ((cg.skin_radiance || 1.0) - 1.0) * 1.45), 24, 96);
   const poiseObserved = clamp(
@@ -2276,13 +2566,41 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
     96
   );
 
-  // Empirical PSA001 cross-cohort trust/valuation calibration shifts (bounded so stimulus always dominates!)
-  const trustBaselineShift = clamp((profile.baseline_trust_shift || 0) * 2.8, -4.5, 5.5);
-  const attrBaselineShift = clamp((profile.baseline_attr_shift || 0) * 3.2, -4.2, 4.2);
+  // Continuous Valentine (1991) / Golby (2001) Visual-Diet Familiarity Fluency in Ventral FFA (strictly 0 for Typical Brain!)
+  const dietRace = profile.diet_race || null;
+  const dietGain = dietRace ? (profile.diet_gain || 0) : 0;
+  const dietAff = dietRace ? clamp(baseSignals.diet_affinities?.[dietRace] ?? 0, -1.0, 1.0) : 0;
+  const dietFfaShift = clamp(dietAff * dietGain * 26.0, -4.4, 4.4);
+  const dietPstsShift = clamp(dietAff * dietGain * 14.0, -2.4, 2.4);
+  const dietMofcShift = clamp(dietAff * dietGain * 18.0, -3.0, 3.0);
 
-  // Dual-Stream Integration across the 6 Bilateral Destrieux Functional Networks:
-  // Ventral FFA & mOFC are strongly anchored to the viewpoint/lighting-invariant WebFace600K FFA core (consistency!),
-  // while pSTS, V1-V4, Salience, and dmPFC track authentic dynamic gaze, expression, lighting & framing (A/B sensitivity!).
+  // Empirical MEBeauty Per-Rater Demographic Preference Residual Heads (strictly 0 for Typical Brain!)
+  const prefMap = baseSignals.obs_pref_shifts || {};
+  const pRace = profile.race && profile.race !== 'any' ? profile.race : null;
+  const pGender = profile.gender && profile.gender !== 'any' ? profile.gender : null;
+  const rPref = pRace && typeof prefMap[pRace] === 'number' ? prefMap[pRace] : null;
+  const gPref = pGender && typeof prefMap[pGender] === 'number' ? prefMap[pGender] : null;
+  let obsPrefShiftZ = 0.0;
+  if (rPref !== null && gPref !== null) obsPrefShiftZ = 0.62 * rPref + 0.38 * gPref;
+  else if (rPref !== null) obsPrefShiftZ = rPref;
+  else if (gPref !== null) obsPrefShiftZ = gPref;
+  const obsPrefFfaShift = clamp(obsPrefShiftZ * 14.5, -4.5, 4.5);
+  const obsPrefMofcShift = clamp(obsPrefShiftZ * 16.0, -4.8, 4.8);
+  const obsPrefPstsShift = clamp(obsPrefShiftZ * 8.5, -2.6, 2.6);
+
+  // Continuous Empirical PSA001 Observer Gender x Stimulus Facial-Dimorphism Interaction (strictly 0 for Any Gender!)
+  // Warm Duchenne smiles & direct gaze naturally ease women's initial safety scrutiny on neutral masculine-coded faces.
+  const femScore = clamp(baseSignals.fem_score ?? 0, -1.0, 1.0);
+  const warmthRelief = clamp(m.smile_warmth * 1.45 + Math.max(0, m.gaze_directness - 0.72) * 0.75, 0, 1);
+  const femTrustEff = femScore >= 0 ? femScore : femScore * (1.0 - 0.55 * warmthRelief);
+  const dimPstsShift = clamp((profile.fem_trust_gain || 0) * femTrustEff * 22.0, -3.5, 3.5);
+  const dimMofcShift = clamp((profile.fem_attr_gain || 0) * femScore * 16.0, -2.4, 2.4);
+  const dimPoiseShift = clamp((profile.masc_poise_gain || 0) * -femScore * 14.0, -2.2, 2.2);
+
+  // Empirical PSA001 cross-cohort trust/valuation calibration shifts (bounded so stimulus always dominates!)
+  const trustBaselineShift = clamp((profile.baseline_trust_shift || 0) * 2.5, -4.0, 5.0);
+  const attrBaselineShift = clamp((profile.baseline_attr_shift || 0) * 2.9, -3.8, 3.8);
+
   const ffaPct = round1(
     clamp(
       0.54 * ffaCore100 +
@@ -2290,6 +2608,8 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
         0.14 * m.facial_symmetry_score +
         0.12 * sub.lighting +
         ((cg.ocular_symmetry || 1.0) - 1.0) * 10.0 +
+        dietFfaShift +
+        obsPrefFfaShift +
         visualPriorShift * 0.35,
       14,
       96
@@ -2305,7 +2625,10 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
         0.20 * ffaCore100 +
         0.12 * ((1 - m.overhead_shadow_severity) * 100) +
         0.10 * (m.brow_relaxation * 100) +
-        trustBaselineShift -
+        trustBaselineShift +
+        dietPstsShift +
+        obsPrefPstsShift +
+        dimPstsShift -
         guardPenalty +
         visualPriorShift * 0.4,
       12,
@@ -2346,6 +2669,7 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
         0.14 * (m.gaze_directness * 100) +
         0.08 * sub.clarity_contrast +
         ((cg.dominance_structure || 1.0) - 1.0) * 11.0 +
+        dimPoiseShift +
         composedBonus * 0.65,
       14,
       96
@@ -2359,6 +2683,9 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
         0.17 * skinObserved +
         0.15 * smileObserved +
         attrBaselineShift +
+        dietMofcShift +
+        obsPrefMofcShift +
+        dimMofcShift +
         ((cg.skin_radiance || 1.0) - 1.0) * 10.0 +
         visualPriorShift * 0.45,
       14,
@@ -2375,17 +2702,446 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
     aesthetic_valuation: mofcPct,
   };
 
+  let weightedNeural = 0;
+  for (const [k, fb] of Object.entries(FALLBACK_ROI_META)) {
+    const meta = { ...fb, ...(meshRoiMeta[k] || {}) };
+    const wObs = rw[k] ?? meta.weight;
+    weightedNeural += wObs * pctMap[k];
+  }
+  const neuralPercentile = round1(weightedNeural);
+  const presentationScore = round1(
+    0.24 * sub.lighting +
+      0.20 * poiseObserved +
+      0.26 * (0.45 * sub.expression + 0.55 * smileObserved) +
+      0.16 * (0.55 * sub.clarity_contrast + 0.45 * ocularObserved) +
+      0.14 * (0.55 * sub.facial_vitality + 0.45 * skinObserved)
+  );
+
+  const criticalAxes = [sub.lighting, sub.framing, sub.expression, sub.clarity_contrast];
+  const weakestAxis = Math.min(...criticalAxes);
+  const secondWeakest = [...criticalAxes].sort((a, b) => a - b)[1];
+  const softDefectDrag =
+    (weakestAxis < 58 ? Math.pow(58 - weakestAxis, 1.06) * 0.24 : 0) +
+    (secondWeakest < 52 ? Math.pow(52 - secondWeakest, 1.02) * 0.10 : 0) +
+    (m.gaze_directness < 0.78 ? (0.78 - m.gaze_directness) * 34.0 * (cg.guard_sensitivity || 1.0) : 0) +
+    (m.overhead_shadow_severity > 0.45 ? (m.overhead_shadow_severity - 0.45) * 18.0 : 0);
+
+  const observerCohortCal = clamp(
+    (profile.baseline_attr_shift || 0) * 2.4 + (profile.baseline_trust_shift || 0) * 1.0,
+    -3.4,
+    3.4
+  );
+
+  const rawBlend100 = 0.64 * neuralPercentile + 0.36 * presentationScore + observerCohortCal;
+  const haloIndex100 = round1(clamp(rawBlend100 - softDefectDrag, 10, 97.0));
+  const score10 = round1(clamp(1.25 + (haloIndex100 / 100) * 8.05, 1.5, 9.5));
+
+  return {
+    valuesComposedNeutral,
+    smileObserved,
+    ocularObserved,
+    skinObserved,
+    poiseObserved,
+    salienceObserved,
+    dietAff,
+    femScore,
+    obsPrefShiftZ: round4(obsPrefShiftZ),
+    pctMap,
+    neuralPercentile,
+    presentationScore,
+    haloIndex100,
+    score10,
+  };
+}
+
+/**
+ * True Counterfactual Observer-Aware Coaching Engine (v4.0).
+ * Simulates each controllable biometric fix directly through computeObserverScalarCore under the active
+ * Gender/Race observer brain, ranking tips by exact simulated +pts lift and computing a grounded ceiling.
+ */
+function buildStrictTips(baseSignals, profile, meshRoiMeta, currentCore) {
+  const m = baseSignals.metrics;
+  const sub = baseSignals.subscores;
+  const actions = [];
+  const strengths = [];
+  const cg = profile?.cue_gains || DEFAULT_OBSERVER_PROFILE.cue_gains;
+  const valuesComposedNeutral = (cg.neutral_composure_bonus || 0) >= 0.45;
+  const baseScore10 = currentCore.score10;
+
+  const combinedMetrics = { ...m };
+  const combinedSub = { ...sub };
+
+  const simulateCounterfactualLift = (patchM, patchSub) => {
+    const cfSignals = {
+      ...baseSignals,
+      metrics: { ...m, ...patchM },
+      subscores: { ...sub, ...patchSub },
+    };
+    const cfCore = computeObserverScalarCore(cfSignals, profile, meshRoiMeta);
+    return Math.max(0, cfCore.score10 - baseScore10);
+  };
+
+  const applyToCombined = (patchM, patchSub) => {
+    for (const [k, v] of Object.entries(patchM)) {
+      if (k === 'overhead_shadow_severity' || k === 'bg_top_hotspot_ratio' || k === 'facial_tension_index' || k === 'selfie_distortion_index') {
+        combinedMetrics[k] = Math.min(combinedMetrics[k], v);
+      } else {
+        combinedMetrics[k] = Math.max(combinedMetrics[k], v);
+      }
+    }
+    for (const [k, v] of Object.entries(patchSub)) {
+      combinedSub[k] = Math.max(combinedSub[k], v);
+    }
+  };
+
+  const pushAction = (spec, patchM, patchSub) => {
+    const rawDelta = simulateCounterfactualLift(patchM, patchSub);
+    applyToCombined(patchM, patchSub);
+    const liftVal = round1(clamp(Math.max(0.1, rawDelta), 0.1, 2.2));
+    actions.push({
+      ...spec,
+      cf_lift: round2(rawDelta),
+      estimated_lift: `+${liftVal.toFixed(1)} pts`,
+    });
+  };
+
+  // 1. Averted Gaze (Critical #1 100ms pSTS/TPJ trust bottleneck)
+  if (m.gaze_directness < 0.76) {
+    const gazeGain = 0.94 - m.gaze_directness;
+    const patchM = { gaze_directness: 0.94, gaze_deviation_deg: 3.0 };
+    const patchSub = { expression: round1(clamp(sub.expression + gazeGain * 54 + (m.gaze_directness < 0.70 ? (0.70 - m.gaze_directness) * 56 : 0), sub.expression, 92)) };
+    pushAction(
+      {
+        priority: 1,
+        kind: 'action',
+        category: 'Eye Contact & Gaze',
+        life_domain: 'Warmth & Trust · Social Magnetism',
+        title: 'Lock eyes directly onto the camera lens',
+        body: `Your 3D-compensated gaze sits ~${Math.round(m.gaze_deviation_deg)}° off-lens (${Math.round(m.gaze_directness * 100)}% directness). Looking away suppresses pSTS/TPJ trust mirroring within 100ms for ${profile.short_label} observers. Lock eyes into the lens even when angling your shoulders slightly.`,
+        target_roi: 'pSTS / TPJ · aIns',
+        measured: `Gaze directness ${Math.round(m.gaze_directness * 100)}% · Yaw ${m.head_yaw_deg >= 0 ? '+' : ''}${m.head_yaw_deg}°`,
+      },
+      patchM,
+      patchSub
+    );
+  }
+
+  // 2. Overhead Shadows / Ceiling Glare / Lighting Symmetry
+  if (m.overhead_shadow_severity >= 0.24 || m.bg_top_hotspot_ratio > 0.025) {
+    const patchM = { overhead_shadow_severity: 0.08, bg_top_hotspot_ratio: 0.0 };
+    const patchSub = {
+      lighting: round1(clamp(sub.lighting + m.overhead_shadow_severity * 34 + m.bg_top_hotspot_ratio * 95, sub.lighting, 92)),
+    };
+    pushAction(
+      {
+        priority: 1,
+        kind: 'action',
+        category: 'Lighting Direction',
+        life_domain: 'Warmth & Trust · Social Magnetism',
+        title: 'Kill harsh overhead lighting & eye-socket shadows',
+        body:
+          m.bg_top_hotspot_ratio > 0.025
+            ? 'An overhead ceiling fixture is visible and casts orbital shadows beneath your brow ridge. Switch off ceiling overheads and face a large indirect window at 30–45° so soft light illuminates both eyes.'
+            : 'Top-down illumination darkens the under-eye orbits and flattens corneal catchlights. Move to soft eye-level indirect window light for smooth facial modeling.',
+        target_roi: 'FFA / OFA · pSTS / TPJ',
+        measured: `Orbital shadow ${m.overhead_shadow_severity.toFixed(2)} · Lighting ${sub.lighting}/100`,
+      },
+      patchM,
+      patchSub
+    );
+  } else if (m.lighting_symmetry < 0.72) {
+    const patchM = { lighting_symmetry: 0.90 };
+    const patchSub = { lighting: round1(clamp(sub.lighting + (0.90 - m.lighting_symmetry) * 28, sub.lighting, 92)) };
+    pushAction(
+      {
+        priority: 2,
+        kind: 'action',
+        category: 'Lighting Balance',
+        life_domain: 'Social Magnetism',
+        title: 'Add soft fill light to the shadow cheek',
+        body: 'Steep side-to-side luminance falloff leaves one cheek darker. Position a bright wall or open shade opposite your key light to restore balanced modeling.',
+        target_roi: 'FFA / OFA · mOFC',
+        measured: `Cheek balance ${Math.round(m.lighting_symmetry * 100)}% · Lighting ${sub.lighting}/100`,
+      },
+      patchM,
+      patchSub
+    );
+  } else if (sub.lighting >= 82) {
+    strengths.push({
+      priority: 5,
+      kind: 'strength',
+      category: 'Lighting Strength',
+      life_domain: 'Social Magnetism',
+      estimated_lift: 'Active Strength',
+      title: 'Clean, shadow-free directional light',
+      body: 'Periorbital illumination and cheek modeling are well balanced with clean eye catchlights.',
+      target_roi: 'FFA / OFA · mOFC',
+      measured: `Lighting ${sub.lighting}/100 · Orbital shadow ${m.overhead_shadow_severity.toFixed(2)}`,
+    });
+  }
+
+  // 3. Facial Expression / Duchenne Authenticity / Tension (Observer-Aware!)
+  const politeSmileLowDuchenne = m.raw_smile >= 0.14 && typeof m.duchenne_ratio === 'number' && m.duchenne_ratio < 0.22;
+  if (m.facial_tension_index > 0.30 || (!valuesComposedNeutral && m.raw_smile < 0.06) || politeSmileLowDuchenne) {
+    const targetSmileWarmth = valuesComposedNeutral ? Math.max(m.smile_warmth, 0.10) : Math.max(m.smile_warmth, 0.44);
+    const targetRawSmile = valuesComposedNeutral ? m.raw_smile : Math.max(m.raw_smile, 0.30);
+    const patchM = {
+      facial_tension_index: 0.10,
+      brow_relaxation: Math.max(m.brow_relaxation, 0.90),
+      smile_warmth: targetSmileWarmth,
+      raw_smile: targetRawSmile,
+    };
+    const patchSub = {
+      expression: round1(clamp(Math.max(sub.expression, 82), sub.expression, 92)),
+    };
+    pushAction(
+      {
+        priority: m.facial_tension_index > 0.30 ? 1 : 2,
+        kind: 'action',
+        category: 'Facial Expression',
+        life_domain: 'Warmth & Trust',
+        title:
+          m.facial_tension_index > 0.30
+            ? 'Release brow & lip tension before shooting'
+            : politeSmileLowDuchenne
+              ? 'Engage genuine Duchenne eye warmth with your smile'
+              : 'Add a relaxed micro-smile for 100ms warmth',
+        body:
+          m.facial_tension_index > 0.30
+            ? 'Measurable brow furrow or lip strain elevates threat-monitoring insula cues. Exhale, drop your shoulders, and soften your jaw before shooting.'
+            : politeSmileLowDuchenne
+              ? `Mouth corners are lifted with minimal orbicularis oculi engagement (Duchenne ratio ${m.duchenne_ratio.toFixed(2)}). Thinking of a real laugh softly lifts the lower eyelids, activating pSTS warmth for ${profile.short_label} observers.`
+              : `For ${profile.short_label} observers, subtle mouth-corner warmth with soft eye engagement boosts pSTS approachability without looking forced.`,
+        target_roi: 'pSTS / TPJ · mOFC',
+        measured: `Smile warmth ${Math.round(m.smile_warmth * 100)}% · Duchenne ${(m.duchenne_ratio ?? 0).toFixed(2)} · Tension ${Math.round(m.facial_tension_index * 100)}%`,
+      },
+      patchM,
+      patchSub
+    );
+  }
+
+  // 4. Background Clutter & Optical Separation (V1–V4 Figure-Ground Fluency)
+  if (m.bg_separation_score < 72) {
+    const bgDelta = 86 - m.bg_separation_score;
+    const patchM = { bg_separation_score: 86 };
+    const patchSub = {
+      framing: round1(clamp(sub.framing + bgDelta * 0.38, sub.framing, 92)),
+      clarity_contrast: round1(clamp(sub.clarity_contrast + bgDelta * 0.32, sub.clarity_contrast, 92)),
+    };
+    pushAction(
+      {
+        priority: 1,
+        kind: 'action',
+        category: 'Background Fluency',
+        life_domain: 'Attention & Memorability · Career Poise',
+        title: 'Simplify busy background edges for instant focus',
+        body: `Competing background edges (density ${m.bg_edge_density.toFixed(3)}, bokeh ${m.bg_bokeh_ratio.toFixed(1)}×) divide early V1–V4 visual cortex attention. Step 6+ feet away from busy walls or foliage and use portrait depth-of-field.`,
+        target_roi: 'V1–V4 Selectivity · Salience',
+        measured: `Background separation ${m.bg_separation_score}/100 · Bokeh ${m.bg_bokeh_ratio.toFixed(1)}×`,
+      },
+      patchM,
+      patchSub
+    );
+  } else if (m.bg_separation_score >= 84) {
+    strengths.push({
+      priority: 5,
+      kind: 'strength',
+      category: 'Figure-Ground Fluency',
+      life_domain: 'Attention & Memorability',
+      estimated_lift: 'Active Strength',
+      title: 'Clean optical background separation',
+      body: 'Minimal competing background edges keep early visual attention locked squarely on your face.',
+      target_roi: 'V1–V4 Selectivity',
+      measured: `Background separation ${m.bg_separation_score}/100 · Bokeh ${m.bg_bokeh_ratio.toFixed(1)}×`,
+    });
+  }
+
+  // 5. Camera Roll / 3D Pose / Ward (2018) Focal-Length Perspective / Headroom
+  if (
+    Math.abs(m.head_roll_deg) > 5.0 ||
+    Math.abs(m.head_pitch_deg) > 10.5 ||
+    Math.abs(m.head_yaw_deg) > 17.5 ||
+    m.selfie_distortion_index > 0.24 ||
+    m.headroom_ratio > 0.25 ||
+    m.headroom_ratio < 0.02
+  ) {
+    const patchM = {
+      selfie_distortion_index: 0.05,
+      proportion_perspective_score: Math.max(m.proportion_perspective_score, 88),
+    };
+    const patchSub = {
+      framing: round1(clamp(Math.max(sub.framing, 86), sub.framing, 92)),
+      facial_vitality: round1(clamp(sub.facial_vitality + Math.max(0, 88 - m.proportion_perspective_score) * 0.18, sub.facial_vitality, 92)),
+    };
+    const issues = [];
+    if (Math.abs(m.head_roll_deg) > 5.0) issues.push(`tilt (${m.head_roll_deg >= 0 ? '+' : ''}${m.head_roll_deg}° roll)`);
+    if (Math.abs(m.head_yaw_deg) > 17.5) issues.push(`strong head turn (${m.head_yaw_deg >= 0 ? '+' : ''}${m.head_yaw_deg}° yaw)`);
+    if (Math.abs(m.head_pitch_deg) > 10.5) issues.push(`off-level pitch (${m.head_pitch_deg >= 0 ? '+' : ''}${m.head_pitch_deg}°)`);
+    if (m.selfie_distortion_index > 0.24) issues.push(`close-range wide-angle focal distortion (${m.selfie_distortion_index.toFixed(2)})`);
+    if (m.headroom_ratio > 0.25) issues.push(`excessive empty headroom (${Math.round(m.headroom_ratio * 100)}%)`);
+    if (m.headroom_ratio < 0.02) issues.push('tightly cropped forehead/crown');
+
+    pushAction(
+      {
+        priority: 2,
+        kind: 'action',
+        category: 'Camera Optics & Pose',
+        life_domain: 'Career & Competence · Poise',
+        title: 'Refine eye-level framing, lens distance & horizon level',
+        body: `Measured ${issues.join(', ')}. Place the lens at eye height, step back 4–5 feet using 2×–3× (50–85mm eq.) portrait focal length to remove close-up perspective distortion (Ward et al., 2018), and keep the horizon level.`,
+        target_roi: 'dmPFC / IFG · FFA',
+        measured: `Pose ${m.head_yaw_deg}° yaw / ${m.head_pitch_deg}° pitch / ${m.head_roll_deg}° roll · Framing ${sub.framing}/100`,
+      },
+      patchM,
+      patchSub
+    );
+  }
+
+  // 6. Ocular Sharpness & Corneal Catchlights
+  if (m.ocular_clarity_score < 70) {
+    const ocDelta = 86 - m.ocular_clarity_score;
+    const patchM = {
+      ocular_clarity_score: 86,
+      sharpness_score: Math.max(m.sharpness_score, 84),
+    };
+    const patchSub = {
+      clarity_contrast: round1(clamp(sub.clarity_contrast + ocDelta * 0.46, sub.clarity_contrast, 92)),
+      facial_vitality: round1(clamp(sub.facial_vitality + ocDelta * 0.24, sub.facial_vitality, 92)),
+    };
+    pushAction(
+      {
+        priority: 1,
+        kind: 'action',
+        category: 'Ocular Focus & Catchlights',
+        life_domain: 'Attention & Memorability · Magnetism',
+        title: 'Sharpen eye focus & restore corneal catchlights',
+        body: `Soft ocular detail (sharpness ${m.sharpness_score}/100, catchlight ${m.catchlight_score}/100) dampens ventral FFA encoding${profile.race === 'east_asian' || profile.race === 'south_asian' ? ` — especially salient for ${profile.short_label} eye-region fixation` : ''}. Clean the lens, angle glasses slightly away from direct glare if worn, face indirect light, and tap-focus on the eyes.`,
+        target_roi: 'FFA / OFA · Salience',
+        measured: `Ocular clarity ${m.ocular_clarity_score}/100 · Sharpness ${m.sharpness_score}/100`,
+      },
+      patchM,
+      patchSub
+    );
+  }
+
+  // 7. Skin Homogeneity (Matts & Fink 2007), Exposure & Chromatic Vitality (Stephen et al. 2009/2011)
+  const lowLabHom = typeof m.skin_lab_homogeneity === 'number' && m.skin_lab_homogeneity < 0.50;
+  if (m.exposure_balance < 78 || m.warmth_score < 70 || m.dynamic_range_score < 68 || lowLabHom) {
+    const targetSkin = Math.max(m.skin_vitality_score, 84);
+    const patchM = {
+      exposure_balance: Math.max(m.exposure_balance, 88),
+      warmth_score: Math.max(m.warmth_score, 86),
+      skin_vitality_score: targetSkin,
+    };
+    const patchSub = {
+      lighting: round1(clamp(sub.lighting + Math.max(0, 88 - m.exposure_balance) * 0.26 + Math.max(0, 86 - m.warmth_score) * 0.14, sub.lighting, 92)),
+      facial_vitality: round1(clamp(sub.facial_vitality + Math.max(0, targetSkin - m.skin_vitality_score) * 0.30, sub.facial_vitality, 92)),
+    };
+    pushAction(
+      {
+        priority: 2,
+        kind: 'action',
+        category: 'Skin Vitality & Color Balance',
+        life_domain: 'Warmth & Trust · Social Magnetism',
+        title: 'Even skin luminance & remove mixed artificial color cast',
+        body: `Mixed indoor light or patchy luminance (CIE L*a*b* homogeneity ${Math.round((m.skin_lab_homogeneity ?? 0.65) * 100)}%, balance ${m.warmth_score}/100) dampens healthy chromatic vitality across all skin tones. Step into diffused window daylight or open shade for smooth even tonal modeling.`,
+        target_roi: 'mOFC · V1–V4',
+        measured: `Exposure ${m.exposure_balance}/100 · Color ${m.warmth_score}/100 · Skin L*a*b* homogeneity ${Math.round((m.skin_lab_homogeneity ?? 0.65) * 100)}%`,
+      },
+      patchM,
+      patchSub
+    );
+  }
+
+  // Dynamically rank by true simulated counterfactual +pts lift under the active observer brain!
+  actions.sort((a, b) => (b.cf_lift - a.cf_lift) || (a.priority - b.priority));
+  const combined = [...actions.slice(0, 4)];
+  if (combined.length < 4 && strengths.length > 0) {
+    combined.push(strengths[0]);
+  }
+  if (combined.length === 0) {
+    combined.push({
+      priority: 3,
+      kind: 'action',
+      category: 'Fine Polish',
+      life_domain: 'Magnetic Mastery',
+      cf_lift: 0.2,
+      estimated_lift: '+0.2 pts',
+      title: 'Preserve studio light while refining micro-pose poise',
+      body: `Core optical and cortical benchmarks are already strong for ${profile.short_label} perception. Subtle corneal catchlight brightness and relaxed shoulder alignment offer the final incremental polish.`,
+      target_roi: 'FFA / OFA · mOFC',
+      measured: `Presentation ${currentCore.presentationScore}/100 · Contrast ${m.facial_contrast_score}/100`,
+    });
+  }
+
+  // Grounded combined ceiling: simulate applying all triggered fixes simultaneously through computeObserverScalarCore
+  const combinedCf = computeObserverScalarCore(
+    { ...baseSignals, metrics: combinedMetrics, subscores: combinedSub },
+    profile,
+    meshRoiMeta
+  );
+  const rawCombinedUpside = Math.max(0.1, combinedCf.score10 - baseScore10);
+  const upside = round1(clamp(rawCombinedUpside, actions.length > 0 ? 0.2 : 0.1, 2.8));
+
+  return {
+    tips: combined.slice(0, 5),
+    upside,
+  };
+}
+
+/**
+ * Pure, fast (<5ms) Dual-Stream Cortical & Observer-Brain Projection!
+ * Takes pre-extracted portrait signals (`baseSignals`) and projects them through
+ * any chosen compositional Gender x Race/Culture observer brain profile (28 profiles).
+ */
+export function projectCorticalResult(baseSignals, meshData, corticalModel, observerProfileId = 'typical') {
+  const profile = getObserverProfile(corticalModel, observerProfileId);
+  const cg = profile.cue_gains || DEFAULT_OBSERVER_PROFILE.cue_gains;
+  const rw = profile.roi_weights || DEFAULT_OBSERVER_PROFILE.roi_weights;
+
+  const m = baseSignals.metrics;
+  const sub = baseSignals.subscores;
+  const ffaCore100 = baseSignals.ffa_core_100;
+  const zFfa = baseSignals.z_ffa;
+  const modeWeights = baseSignals.mode_weights || [0, 0, 0, 0, 0];
+  const name = baseSignals.portrait_name || 'portrait.jpg';
   const meshRoiMeta = meshData.roi_meta || {};
   const meshRoiIdx = meshData.roi_indices || {};
+
+  const core = computeObserverScalarCore(baseSignals, profile, meshRoiMeta);
+  const {
+    valuesComposedNeutral,
+    smileObserved,
+    ocularObserved,
+    skinObserved,
+    salienceObserved,
+    pctMap,
+    neuralPercentile,
+    presentationScore,
+    haloIndex100,
+    score10,
+  } = core;
+
+  const typicalProfile = getObserverProfile(corticalModel, 'typical');
+  const typicalScore10 =
+    profile.id === 'typical'
+      ? score10
+      : computeObserverScalarCore(baseSignals, typicalProfile, meshRoiMeta).score10;
+  const vsTypicalDelta = round1(score10 - typicalScore10);
+
+  const ffaPct = pctMap.face_cortex;
+  const pstsPct = pctMap.social_perception;
+  const fluPct = pctMap.visual_fluency;
+  const salPct = pctMap.salience_attention;
+  const poisePct = pctMap.executive_poise;
+  const mofcPct = pctMap.aesthetic_valuation;
+
   const rois = [];
   const roiByKey = {};
-  let weightedNeural = 0;
-
   for (const [k, fb] of Object.entries(FALLBACK_ROI_META)) {
     const meta = { ...fb, ...(meshRoiMeta[k] || {}) };
     const wObs = rw[k] ?? meta.weight;
     const pct = pctMap[k];
-    weightedNeural += wObs * pct;
     const z = round2((pct - 50) / 22);
     const card = {
       key: k,
@@ -2407,42 +3163,6 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
     roiByKey[k] = card;
   }
 
-  const neuralPercentile = round1(weightedNeural);
-  const presentationScore = round1(
-    0.24 * sub.lighting +
-      0.20 * poiseObserved +
-      0.26 * (0.45 * sub.expression + 0.55 * smileObserved) +
-      0.16 * (0.55 * sub.clarity_contrast + 0.45 * ocularObserved) +
-      0.14 * (0.55 * sub.facial_vitality + 0.45 * skinObserved)
-  );
-
-  // Soft Huber-like presentation defect coupling:
-  // Preserves sharp, honest A/B Look Lab drops for severe defects (averted gaze, harsh overhead shadow,
-  // strong blur, heavy clutter) WITHOUT causing 4-point swings across normal photos of the same person!
-  const criticalAxes = [sub.lighting, sub.framing, sub.expression, sub.clarity_contrast];
-  const weakestAxis = Math.min(...criticalAxes);
-  const secondWeakest = [...criticalAxes].sort((a, b) => a - b)[1];
-  const softDefectDrag =
-    (weakestAxis < 58 ? Math.pow(58 - weakestAxis, 1.06) * 0.24 : 0) +
-    (secondWeakest < 52 ? Math.pow(52 - secondWeakest, 1.02) * 0.10 : 0) +
-    (m.gaze_directness < 0.78 ? (0.78 - m.gaze_directness) * 34.0 * (cg.guard_sensitivity || 1.0) : 0) +
-    (m.overhead_shadow_severity > 0.45 ? (m.overhead_shadow_severity - 0.45) * 18.0 : 0);
-
-  // Subtle PSA001 empirical observer cohort calibration (strictly bounded ±3.6 on 0-100 index)
-  const observerCohortCal = clamp(
-    (profile.baseline_attr_shift || 0) * 2.6 + (profile.baseline_trust_shift || 0) * 1.1,
-    -3.6,
-    3.6
-  );
-
-  // Dual-Stream Final Life-Benefit Index:
-  // 64% Invariant Cortical Response (anchored in WebFace600K FFA/mOFC + Observer 6-ROI Network)
-  // + 36% Dynamic Presentation Stream (with soft defect coupling)
-  const rawBlend100 = 0.64 * neuralPercentile + 0.36 * presentationScore + observerCohortCal;
-  const haloIndex100 = round1(clamp(rawBlend100 - softDefectDrag, 10, 97.0));
-
-  // Calibrated 1.5–9.5 Halo Scale: average well-presented person ~6.3–6.8, flawed snapshot ~4.4–5.4, studio mastery ~8.4–9.2
-  const score10 = round1(clamp(1.25 + (haloIndex100 / 100) * 8.05, 1.5, 9.5));
   const haloTier = classifyHaloTier(score10);
   const liftRaw = score10 >= 6.0 ? ((score10 - 6.0) / 3.5) * 23 : ((score10 - 6.0) / 4.5) * 12;
   const treatmentLiftPct = Math.round(clamp(liftRaw, -12, 23));
@@ -2705,7 +3425,7 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
     },
   ];
 
-  const { tips, upside } = buildStrictTips(m, sub, profile);
+  const { tips, upside } = buildStrictTips(baseSignals, profile, meshRoiMeta, core);
   const potentialScore10 = round1(Math.min(9.3, score10 + upside));
   const controllableUpside = round1(Math.max(0, potentialScore10 - score10));
   const potentialTier = classifyHaloTier(potentialScore10);
@@ -2750,12 +3470,16 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
     potential_score_10: potentialScore10,
     potential_tier: potentialTier,
     controllable_upside: controllableUpside,
+    typical_score_10: typicalScore10,
+    vs_typical_delta: vsTypicalDelta,
     neural_percentile: neuralPercentile,
     presentation_score: presentationScore,
     ffa_core_z: zFfa,
     ffa_core_100: ffaCore100,
     observer_profile: {
       id: profile.id,
+      gender: profile.gender || parseObserverProfileId(profile.id).gender,
+      race: profile.race || parseObserverProfileId(profile.id).race,
       label: profile.label,
       short_label: profile.short_label,
       n_raters: profile.n_raters,
@@ -2786,15 +3510,16 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
     base_signals: baseSignals,
     runtime: {
       device: 'webassembly-on-device',
-      engine: 'perception-neural-v3.0',
+      engine: 'perception-neural-v4.0',
       observer_profile: profile.id,
       models: [
-        'insightface-webface600k-mbf',
+        'insightface-webface600k-mbf-tta',
+        'openai-clip-vit-b32-int8-wasm',
+        'meta-dinov2-small-int8-pca256-wasm',
         'mediapipe-face-landmarker-478',
         'mediapipe-selfie-segmenter',
-        'mobilenet-v3-large',
-        'perception-ffa-v3-distilled-mlp64',
-        'tribev2-fsaverage5-psa001',
+        'perception-ffa-v40-tri-stream-rbf',
+        'tribev2-fsaverage5-psa001-mebeauty-28',
       ],
     },
   };
@@ -2802,7 +3527,7 @@ export function projectCorticalResult(baseSignals, meshData, corticalModel, obse
 
 /**
  * Instantly re-projects an existing single-portrait result under a new observer demographic brain
- * (<5ms, zero WASM re-inference!). Works on BOTH live uploads AND precomputed v3.0 samples!
+ * (<16ms, zero WASM re-inference!). Works on BOTH live uploads AND precomputed v4.0 samples!
  */
 export async function applyObserverProfile(result, meshData, observerProfileId = 'typical') {
   if (!result?.base_signals) return result;
@@ -2839,17 +3564,39 @@ export async function analyzePortraitLocally(input, meshData, onProgress = null,
   segRes?.close?.();
 
   const cv = computeBiometricsFromModels(work, naturalWidth, naturalHeight, flRes, segMask, segW, segH);
+  const cropRgba = makeHolisticCrop224(cv.canvas, cv.lms);
 
   if (onProgress) {
-    onProgress({ stage: 'ffa', progress: 56, message: 'Encoding viewpoint-invariant WebFace600K FFA & MobileNetV3-Large streams...' });
+    onProgress({ stage: 'ffa', progress: 44, message: 'Encoding mirror-symmetric WebFace600K FFA identity geometry...' });
   }
-  const [w600k, elFfa] = await Promise.all([
-    extractWebFace600kEmbedding(models, cv.canvas, cv.lms),
-    Promise.resolve(extractFfaVisualEmbedding(models.imageEmbedder, cv.canvas, cv.lms)),
-  ]);
+  const w600k = await extractWebFace600kEmbedding(models, cv.canvas, cv.lms);
 
-  const ffaPred = predictFfaNeuralCore(w600k, elFfa, cv.geomVec, models.corticalModel.ffa_encoder);
-  const modeWeights = projectEmbeddingToTribeModes(elFfa, models.corticalModel);
+  if (onProgress) {
+    onProgress({ stage: 'clip', progress: 60, message: 'Encoding OpenAI CLIP ViT-B/32 holistic social gestalt...' });
+  }
+  const clipB32 = await extractClipB32Embedding(models, cropRgba);
+
+  if (onProgress) {
+    onProgress({ stage: 'dino', progress: 74, message: 'Encoding Meta DINOv2-Small 3D structure & skin texture...' });
+  }
+  const dinoS = await extractDinoV2SmallEmbedding(models, cropRgba);
+
+  const ffaPred = predictFfaNeuralCore(w600k, clipB32, dinoS, cv.geomVec, models.corticalModel);
+
+  // L2-normalized [CLIP_512 + DINO_768] (1280-D) projection onto TRIBE v2 cortical eigenmodes
+  const cd1280 = new Float64Array(clipB32.length + dinoS.length);
+  let cdNormSq = 0;
+  for (let i = 0; i < clipB32.length; i++) {
+    cd1280[i] = clipB32[i];
+    cdNormSq += clipB32[i] * clipB32[i];
+  }
+  for (let i = 0; i < dinoS.length; i++) {
+    cd1280[clipB32.length + i] = dinoS[i];
+    cdNormSq += dinoS[i] * dinoS[i];
+  }
+  const cdInv = 1.0 / Math.max(1e-8, Math.sqrt(cdNormSq));
+  for (let i = 0; i < cd1280.length; i++) cd1280[i] *= cdInv;
+  const modeWeights = projectEmbeddingToTribeModes(cd1280, models.corticalModel);
 
   const baseSignals = {
     portrait_name: name,
@@ -2860,13 +3607,17 @@ export async function analyzePortraitLocally(input, meshData, onProgress = null,
     z_ffa: ffaPred.z_ffa,
     ffa_core_100: ffaPred.ffa_core_100,
     lin_z: ffaPred.lin_z,
-    mlp_z: ffaPred.mlp_z,
-    typ_z: ffaPred.typ_z,
+    rbf_tri_z: ffaPred.rbf_tri_z,
+    rbf_vit_z: ffaPred.rbf_vit_z,
+    rbf_pure_z: ffaPred.rbf_pure_z,
+    diet_affinities: ffaPred.diet_affinities,
+    fem_score: ffaPred.fem_score,
+    obs_pref_shifts: ffaPred.obs_pref_shifts,
     mode_weights: modeWeights,
   };
 
   if (onProgress) {
-    onProgress({ stage: 'tribev2', progress: 86, message: 'Projecting 20,484-vertex fsaverage5 cortical topography & 12-TR wave...' });
+    onProgress({ stage: 'tribev2', progress: 88, message: 'Projecting 20,484-vertex fsaverage5 cortical topography & 12-TR wave...' });
   }
   const result = projectCorticalResult(baseSignals, meshData, models.corticalModel, observerProfileId);
 

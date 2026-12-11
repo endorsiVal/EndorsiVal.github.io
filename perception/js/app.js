@@ -5,6 +5,8 @@ import {
   buildComparisonFromResults,
   warmupPerceptionModels,
   classifyHaloTier,
+  composeObserverProfileId,
+  parseObserverProfileId,
 } from './localAnalyzer.js';
 import {
   buildShareUrl,
@@ -18,15 +20,30 @@ const IS_STATIC_MODE =
 
 const RING_CIRCUMFERENCE = 2 * Math.PI * 42; // r=42 -> 263.89
 const MAX_MULTISHOT_FILES = 12;
-const OBSERVER_SELECT_IDS = [
-  'single-observer-select',
-  'res-observer-select',
-  'compare-observer-select',
-  'multi-res-observer-select',
+const OBSERVER_PICKER_IDS = [
+  'single-observer-picker',
+  'res-observer-picker',
+  'compare-observer-picker',
+  'multi-res-observer-picker',
+];
+const OBSERVER_GENDER_CHOICES = [
+  { id: 'female', label: 'Women' },
+  { id: 'male', label: 'Men' },
+  { id: 'nonbinary', label: 'Non-Binary / LGBTQ+' },
+];
+const OBSERVER_RACE_CHOICES = [
+  { id: 'black', label: 'Black / African' },
+  { id: 'east_asian', label: 'East Asian' },
+  { id: 'hispanic_latino', label: 'Hispanic / Latino' },
+  { id: 'middle_eastern', label: 'Middle Eastern / MENA' },
+  { id: 'south_asian', label: 'South Asian' },
+  { id: 'white_european', label: 'White / European' },
 ];
 
 const state = {
   mode: 'single',
+  observerGender: 'any',
+  observerRace: 'any',
   observerProfileId: 'typical',
   meshData: null,
   meshPromise: null,
@@ -117,6 +134,7 @@ async function getBrainMesh() {
 
 function setMode(mode) {
   state.mode = mode;
+  closeAllObserverPickers();
   const isSingle = mode === 'single';
   $('view-single').classList.toggle('hidden', !isSingle);
   $('view-compare').classList.toggle('hidden', isSingle);
@@ -131,24 +149,219 @@ function setMode(mode) {
   });
 }
 
+function formatObserverTriggerLabel(gender, race) {
+  const gObj = OBSERVER_GENDER_CHOICES.find((x) => x.id === gender);
+  const rObj = OBSERVER_RACE_CHOICES.find((x) => x.id === race);
+  if (gObj && rObj) return `${gObj.label} · ${rObj.label}`;
+  if (gObj) return gObj.label;
+  if (rObj) return rObj.label;
+  return 'Typical Brain';
+}
+
+function closeAllObserverPickers(exceptId = null) {
+  for (const id of OBSERVER_PICKER_IDS) {
+    if (id === exceptId) continue;
+    const root = $(id);
+    if (!root) continue;
+    root.classList.remove('is-open');
+    root.querySelector('.observer-picker-popover')?.classList.add('hidden');
+    root.querySelector('.observer-picker-trigger')?.setAttribute('aria-expanded', 'false');
+    root.closest('.observer-perspective-bar, .multi-graph-head')?.classList.remove('has-open-picker');
+    root.closest('.upload-panel, .score-panel, .multi-graph-panel')?.classList.remove('has-open-picker');
+  }
+}
+
+function buildObserverPickerMarkup(pickerId) {
+  const genderHtml = OBSERVER_GENDER_CHOICES.map(
+    (g) => `
+      <button
+        type="button"
+        class="observer-pill-opt"
+        role="checkbox"
+        aria-checked="false"
+        data-obs-kind="gender"
+        data-obs-val="${g.id}"
+      >
+        <span class="observer-pill-check" aria-hidden="true">✓</span>
+        <span>${escapeHtml(g.label)}</span>
+      </button>`
+  ).join('');
+
+  const raceHtml = OBSERVER_RACE_CHOICES.map(
+    (r) => `
+      <button
+        type="button"
+        class="observer-pill-opt"
+        role="checkbox"
+        aria-checked="false"
+        data-obs-kind="race"
+        data-obs-val="${r.id}"
+      >
+        <span class="observer-pill-check" aria-hidden="true">✓</span>
+        <span>${escapeHtml(r.label)}</span>
+      </button>`
+  ).join('');
+
+  return `
+    <button
+      type="button"
+      class="observer-picker-trigger"
+      id="${pickerId}-trigger"
+      aria-haspopup="dialog"
+      aria-expanded="false"
+      aria-label="Choose observer perspective (up to 1 gender and 1 race/culture)"
+    >
+      <span class="observer-picker-trigger-main">
+        <span class="observer-picker-dot hidden" aria-hidden="true"></span>
+        <span class="observer-picker-label">Typical Brain</span>
+      </span>
+      <svg class="observer-picker-caret" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="6 9 12 15 18 9" />
+      </svg>
+    </button>
+    <div class="observer-picker-popover hidden" id="${pickerId}-popover" role="dialog" aria-label="Observer brain perspective">
+      <div class="observer-popover-head">
+        <span class="observer-popover-title">Observer Brain</span>
+        <button type="button" class="micro-reset-btn observer-popover-reset hidden">Reset</button>
+      </div>
+      <div class="observer-popover-section">
+        <div class="observer-section-head">
+          <span>Gender</span>
+          <span class="observer-section-rule">Optional · up to 1</span>
+        </div>
+        <div class="observer-pill-grid gender-grid">${genderHtml}</div>
+      </div>
+      <div class="observer-popover-section">
+        <div class="observer-section-head">
+          <span>Race / Culture</span>
+          <span class="observer-section-rule">Optional · up to 1</span>
+        </div>
+        <div class="observer-pill-grid">${raceHtml}</div>
+      </div>
+      <p class="observer-popover-foot">
+        Select up to 1 gender and/or 1 race · None = Typical Brain
+      </p>
+    </div>`;
+}
+
+function setupObserverPickers() {
+  for (const id of OBSERVER_PICKER_IDS) {
+    const root = $(id);
+    if (!root) continue;
+    root.innerHTML = buildObserverPickerMarkup(id);
+
+    const trigger = root.querySelector('.observer-picker-trigger');
+    const popover = root.querySelector('.observer-picker-popover');
+    const resetBtn = root.querySelector('.observer-popover-reset');
+
+    trigger?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const willOpen = !root.classList.contains('is-open');
+      closeAllObserverPickers(willOpen ? id : null);
+      root.classList.toggle('is-open', willOpen);
+      popover?.classList.toggle('hidden', !willOpen);
+      trigger.setAttribute('aria-expanded', String(willOpen));
+      root.closest('.observer-perspective-bar, .multi-graph-head')?.classList.toggle('has-open-picker', willOpen);
+      root.closest('.upload-panel, .score-panel, .multi-graph-panel')?.classList.toggle('has-open-picker', willOpen);
+    });
+
+    popover?.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+
+    root.querySelectorAll('.observer-pill-opt').forEach((optBtn) => {
+      optBtn.addEventListener('click', () => {
+        const kind = optBtn.dataset.obsKind;
+        const val = optBtn.dataset.obsVal;
+        if (kind === 'gender') {
+          const nextGender = state.observerGender === val ? 'any' : val;
+          handleObserverProfileChange(composeObserverProfileId(nextGender, state.observerRace));
+        } else if (kind === 'race') {
+          const nextRace = state.observerRace === val ? 'any' : val;
+          handleObserverProfileChange(composeObserverProfileId(state.observerGender, nextRace));
+        }
+      });
+    });
+
+    resetBtn?.addEventListener('click', () => {
+      handleObserverProfileChange('typical');
+    });
+  }
+
+  document.addEventListener('click', () => closeAllObserverPickers());
+}
+
 function syncObserverSelectors(profileId) {
-  for (const id of OBSERVER_SELECT_IDS) {
-    const el = $(id);
-    if (el && el.value !== profileId) el.value = profileId;
+  const { gender, race } = parseObserverProfileId(profileId);
+  state.observerGender = gender;
+  state.observerRace = race;
+  state.observerProfileId = composeObserverProfileId(gender, race);
+  const isCustom = gender !== 'any' || race !== 'any';
+  const label = formatObserverTriggerLabel(gender, race);
+
+  for (const id of OBSERVER_PICKER_IDS) {
+    const root = $(id);
+    if (!root) continue;
+    const trigger = root.querySelector('.observer-picker-trigger');
+    const labelEl = root.querySelector('.observer-picker-label');
+    const dotEl = root.querySelector('.observer-picker-dot');
+    const resetBtn = root.querySelector('.observer-popover-reset');
+
+    if (labelEl) labelEl.textContent = label;
+    if (trigger) trigger.classList.toggle('is-active-filter', isCustom);
+    if (dotEl) dotEl.classList.toggle('hidden', !isCustom);
+    if (resetBtn) resetBtn.classList.toggle('hidden', !isCustom);
+
+    root.querySelectorAll('.observer-pill-opt').forEach((optBtn) => {
+      const kind = optBtn.dataset.obsKind;
+      const val = optBtn.dataset.obsVal;
+      const selected = (kind === 'gender' && val === gender) || (kind === 'race' && val === race);
+      optBtn.classList.toggle('is-selected', selected);
+      optBtn.setAttribute('aria-checked', String(selected));
+    });
   }
 }
 
 function updateObserverNoteUI(result) {
   const noteEl = $('res-observer-note');
-  if (!noteEl) return;
+  const deltaEl = $('res-observer-delta');
+  const resetBtn = $('btn-reset-observer');
   const obs = result?.observer_profile;
-  if (!obs || obs.id === 'typical') {
+  const isTypical = !obs || obs.id === 'typical';
+
+  if (resetBtn) {
+    resetBtn.classList.toggle('hidden', isTypical);
+  }
+  if (deltaEl) {
+    if (isTypical) {
+      deltaEl.classList.add('hidden');
+      deltaEl.classList.remove('pos', 'neg');
+    } else {
+      const rawDelta = Number(result?.vs_typical_delta ?? 0);
+      const d = Number.isFinite(rawDelta) ? Number(rawDelta.toFixed(1)) : 0;
+      deltaEl.classList.remove('hidden', 'pos', 'neg');
+      if (d > 0.04) {
+        deltaEl.textContent = `+${d.toFixed(1)} vs Typical`;
+        deltaEl.classList.add('pos');
+      } else if (d < -0.04) {
+        deltaEl.textContent = `${d.toFixed(1)} vs Typical`;
+        deltaEl.classList.add('neg');
+      } else {
+        deltaEl.textContent = 'Same as Typical';
+      }
+    }
+  }
+
+  if (!noteEl) return;
+  if (isTypical) {
     noteEl.textContent =
       'Population-average stimulus-response model (PSA001 N = 11,570 across 41 countries).';
     return;
   }
   const cite = obs.citation ? ` · ${obs.citation}` : '';
-  const summary = obs.halo_summary || `Calibrated ${obs.short_label || obs.label} cortical perception weights.`;
+  const summary = String(
+    obs.halo_summary || `Calibrated ${obs.short_label || obs.label} cortical perception weights.`
+  ).replace(/\.+$/, '');
   noteEl.textContent = `${summary}${cite}`;
 }
 
@@ -2301,6 +2514,7 @@ function setupModal() {
   });
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape') return;
+    closeAllObserverPickers();
     if (shareModal && !shareModal.classList.contains('hidden')) {
       shareModal.classList.add('hidden');
     } else if (!modal.classList.contains('hidden')) {
@@ -2324,11 +2538,10 @@ function init() {
   $('single-analyze-btn').addEventListener('click', runSingleUploadAnalysis);
   $('compare-analyze-btn').addEventListener('click', runMultishotAnalysis);
 
-  for (const selId of OBSERVER_SELECT_IDS) {
-    $(selId)?.addEventListener('change', (e) => {
-      handleObserverProfileChange(e.target.value);
-    });
-  }
+  setupObserverPickers();
+  $('btn-reset-observer')?.addEventListener('click', () => {
+    handleObserverProfileChange('typical');
+  });
   syncObserverSelectors(state.observerProfileId);
 
   setupCameraButtons('single-cam-controls', () => state.singleViewer);

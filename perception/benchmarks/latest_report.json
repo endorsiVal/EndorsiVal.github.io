@@ -1,0 +1,129 @@
+{
+  "schema_version": "perception-benchmark-1.0",
+  "evaluated_at_utc": "2026-12-11T21:36:11Z",
+  "model_version": "4.0-tri-stream-foundation",
+  "encoder_version": "v4.0-tri-stream-spherical-rbf",
+  "kernel_shape": {
+    "n_supports": 3642,
+    "dim": 1302
+  },
+  "pillars": {
+    "static_deployment_and_schema": {
+      "max_single_file_mb": 28.33,
+      "total_perception_mb": 167.75,
+      "oversized_gt_35mb": [],
+      "missing_required_assets": [],
+      "legacy_mobilenet_removed": true,
+      "pass": true,
+      "observer_profile_count": 28,
+      "missing_profiles": [],
+      "typical_brain_zero_bias_invariance": true,
+      "float64_vs_int8_parity_r": 0.99984
+    },
+    "prediction_accuracy": {
+      "mebeauty_test_n": 527,
+      "mebeauty_fair_z_pearson_r": 0.6154,
+      "mebeauty_fair_z_spearman_rho": 0.5947,
+      "mebeauty_raw_pearson_r": 0.5879,
+      "scut5500_test_n": 498,
+      "scut5500_fair_z_pearson_r": 0.8613,
+      "scut5500_fair_z_spearman_rho": 0.8371,
+      "scut5500_raw_pearson_r": 0.8525
+    },
+    "observer_demographic_alignment": {
+      "mebeauty_per_rater_cohorts": {
+        "female": {
+          "n_test": 293,
+          "r_typical": 0.5122,
+          "r_observer": 0.5544,
+          "delta_r": 0.0422
+        },
+        "male": {
+          "n_test": 254,
+          "r_typical": 0.5026,
+          "r_observer": 0.5528,
+          "delta_r": 0.0502
+        },
+        "white_european": {
+          "n_test": 312,
+          "r_typical": 0.4329,
+          "r_observer": 0.4732,
+          "delta_r": 0.0403
+        },
+        "east_asian": {
+          "n_test": 268,
+          "r_typical": 0.4894,
+          "r_observer": 0.5423,
+          "delta_r": 0.0529
+        },
+        "black": {
+          "n_test": 120,
+          "r_typical": 0.3957,
+          "r_observer": 0.4117,
+          "delta_r": 0.016
+        },
+        "hispanic_latino": {
+          "n_test": 258,
+          "r_typical": 0.487,
+          "r_observer": 0.5216,
+          "delta_r": 0.0346
+        }
+      },
+      "cohorts_non_degrading_or_improved": "6/6",
+      "visual_diet_6race_diagonal": "6/6",
+      "dimorphism_fairface_test_acc": 0.9515
+    },
+    "multi_photo_and_inclusive_consistency": {
+      "lfw_test_n": 147,
+      "lfw_test_icc": 0.7209,
+      "lfw_test_within_sd": 0.341,
+      "wikimedia_inclusive_n": 150,
+      "wikimedia_inclusive_icc": 0.7509,
+      "wikimedia_inclusive_within_sd": 0.433,
+      "wikimedia_vs_fairface_mean_gap": 0.133
+    },
+    "fairness_and_nuisance_invariance": {
+      "fairface_test_n": 433,
+      "fairface_race_gap_z": 0.169,
+      "fairface_race_means_z": {
+        "black": -0.128,
+        "east_asian": -0.121,
+        "indian": -0.27,
+        "latino_hispanic": -0.101,
+        "middle_eastern": -0.126,
+        "southeast_asian": -0.135,
+        "white": -0.141
+      },
+      "fairface_gender_gap_z": 0.013,
+      "fairface_skin_luminance_r": -0.0106,
+      "fairface_fitzpatrick_ita_r": -0.029,
+      "fairface_abs_yaw_r": -0.0425,
+      "celeba_nuisance_gaps_z": {
+        "beard": 0.229,
+        "eyeglasses": 0.263
+      }
+    },
+    "neuroscience_cue_validity": {
+      "skin_lab_homogeneity_vs_ita_r": -0.205,
+      "ita_normalized_carotenoid_vs_ita_r": 0.4829,
+      "cheek_oxygenation_vs_ita_r": -0.0604,
+      "observer_counterfactual_coaching_enabled": true
+    }
+  },
+  "gates": {
+    "mebeauty_r_ge_058": true,
+    "scut5500_r_ge_084": true,
+    "lfw_icc_ge_072": true,
+    "wikimedia_inclusive_icc_ge_072": true,
+    "fairface_race_gap_le_025": true,
+    "fairface_gender_gap_le_015": true,
+    "fairface_skin_r_abs_le_010": true,
+    "visual_diet_6_of_6": true,
+    "dimorphism_acc_ge_090": true,
+    "all_28_observer_profiles_valid": true,
+    "float64_vs_int8_parity_ge_09995": true,
+    "deployment_assets_clean": true
+  },
+  "all_gates_passed": true,
+  "runtime_sec": 15.62
+}
