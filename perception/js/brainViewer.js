@@ -333,7 +333,7 @@ export class BrainViewer {
     this.lifeBenefits = [];
 
     this.currentMode = 'single'; // 'single' | 'compare'
-    this.viewLayer = 'bold'; // 'bold' | 'emotion' | 'benefit'
+    this.viewLayer = 'emotion'; // 'emotion' | 'benefit' | 'bold'
     this.renderMode = 'glass'; // 'glass' | 'xray' | 'solid'
     this.showTracts = true;
     this.nodeThreshold = 0.0;
@@ -1676,6 +1676,97 @@ export class BrainViewer {
       this._lastRenderMs = now;
     };
     requestAnimationFrame(tick);
+  }
+
+  captureEmotionMapImage(outW = 540, outH = 420) {
+    if (this.disposed || !this.renderer || !this.scene || !this.camera) return null;
+    const prevState = {
+      viewLayer: this.viewLayer,
+      spotlightRoi: this.spotlightRoi,
+      spotlightEmotion: this.spotlightEmotion,
+      spotlightBenefit: this.spotlightBenefit,
+      renderMode: this.renderMode,
+      showTracts: this.showTracts,
+      nodeThreshold: this.nodeThreshold,
+      splitOffset: this.splitOffset,
+      targetSplitOffset: this.targetSplitOffset,
+      splitEnabled: this.splitEnabled,
+      autoRotate: this.controls?.autoRotate,
+      camPos: this.camera.position.clone(),
+      target: this.controls?.target?.clone(),
+      beaconVisible: this.beaconGroup?.visible ?? false,
+      animTargetPos: this.animTargetPos ? this.animTargetPos.clone() : null,
+    };
+
+    try {
+      this.viewLayer = 'emotion';
+      this.spotlightRoi = null;
+      this.spotlightEmotion = null;
+      this.spotlightBenefit = null;
+      this.splitEnabled = false;
+      this.splitOffset = 0;
+      this.targetSplitOffset = 0;
+      this.leftGroup.position.x = 0;
+      this.rightGroup.position.x = 0;
+      if (this.beaconGroup) this.beaconGroup.visible = false;
+      this.nodeThreshold = 0;
+      if (this.leftNodeMat) this.leftNodeMat.uniforms.uThreshold.value = 0;
+      if (this.rightNodeMat) this.rightNodeMat.uniforms.uThreshold.value = 0;
+      this.setRenderMode('glass');
+      this.showTracts = true;
+      this._syncTractVisibility();
+      this._paint();
+
+      this.animTargetPos = null;
+      if (this.controls) {
+        this.controls.autoRotate = false;
+        this.controls.target.set(0, 0, 0);
+      }
+      this.camera.position.set(196, 26, 48);
+      this.camera.lookAt(0, 0, 0);
+      this.renderer.render(this.scene, this.camera);
+
+      const src = this.renderer.domElement;
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const ctx = outCanvas.getContext('2d');
+      const sw = src.width || outW;
+      const sh = src.height || outH;
+      const scale = Math.min(outW / sw, outH / sh);
+      const dw = sw * scale;
+      const dh = sh * scale;
+      ctx.drawImage(src, 0, 0, sw, sh, (outW - dw) * 0.5, (outH - dh) * 0.5, dw, dh);
+      return outCanvas;
+    } catch (_err) {
+      return null;
+    } finally {
+      this.viewLayer = prevState.viewLayer;
+      this.spotlightRoi = prevState.spotlightRoi;
+      this.spotlightEmotion = prevState.spotlightEmotion;
+      this.spotlightBenefit = prevState.spotlightBenefit;
+      this.splitEnabled = prevState.splitEnabled;
+      this.splitOffset = prevState.splitOffset;
+      this.targetSplitOffset = prevState.targetSplitOffset;
+      this.leftGroup.position.x = -this.splitOffset;
+      this.rightGroup.position.x = this.splitOffset;
+      if (this.beaconGroup) this.beaconGroup.visible = prevState.beaconVisible;
+      this.nodeThreshold = prevState.nodeThreshold;
+      if (this.leftNodeMat) this.leftNodeMat.uniforms.uThreshold.value = this.nodeThreshold;
+      if (this.rightNodeMat) this.rightNodeMat.uniforms.uThreshold.value = this.nodeThreshold;
+      this.setRenderMode(prevState.renderMode);
+      this.showTracts = prevState.showTracts;
+      this._syncTractVisibility();
+      this._paint();
+      this.camera.position.copy(prevState.camPos);
+      if (this.controls && prevState.target) {
+        this.controls.target.copy(prevState.target);
+        this.controls.autoRotate = Boolean(prevState.autoRotate);
+        this.controls.update();
+      }
+      this.animTargetPos = prevState.animTargetPos;
+      this.renderer.render(this.scene, this.camera);
+    }
   }
 
   dispose() {

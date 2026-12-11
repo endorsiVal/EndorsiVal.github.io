@@ -1,5 +1,5 @@
 /**
- * Cortica Production On-Device Neural & Biometric Cortical Engine (v2.0).
+ * Perception Production On-Device Neural & Biometric Cortical Engine (v2.0).
  *
  * Runs 100% privately in the browser via self-hosted MediaPipe WebAssembly/WebGL:
  *  1. FaceLandmarker (478 3D landmarks + 10 iris points + 52 ARKit blendshapes + 4x4 pose matrix)
@@ -401,7 +401,7 @@ async function ensureModelsLoaded(onProgress = null) {
   if (!engineCache.initPromise) {
     engineCache.initPromise = (async () => {
       if (onProgress) {
-        onProgress({ stage: 'init', progress: 10, message: 'Loading 478-landmark 3D face, segmentation & vision encoders...' });
+        onProgress({ stage: 'init', progress: 10, message: 'Loading vision & brain models...' });
       }
       const [vision, corticalModel] = await Promise.all([
         FilesetResolver.forVisionTasks(MEDIAPIPE_WASM_DIR),
@@ -456,11 +456,11 @@ async function ensureModelsLoaded(onProgress = null) {
   return engineCache.initPromise;
 }
 
-export function warmupCorticaModels() {
+export function warmupPerceptionModels() {
   ensureModelsLoaded().catch(() => {});
 }
 
-export function getCorticaEngineStatus() {
+export function getPerceptionEngineStatus() {
   return { ready: engineCache.ready, version: engineCache.corticalModel?.version || 'v2.0' };
 }
 
@@ -1677,7 +1677,7 @@ export async function analyzePortraitLocally(input, meshData, onProgress = null)
   const models = await ensureModelsLoaded(onProgress);
 
   if (onProgress) {
-    onProgress({ stage: 'cv', progress: 28, message: 'Running 478-landmark 3D face mesh, iris gaze & segmentation...' });
+    onProgress({ stage: 'cv', progress: 28, message: 'Mapping facial cues & lighting...' });
   }
   const { img, naturalWidth, naturalHeight, name } = await decodeImageInput(input);
 
@@ -1694,7 +1694,7 @@ export async function analyzePortraitLocally(input, meshData, onProgress = null)
   const sub = cv.subscores;
 
   if (onProgress) {
-    onProgress({ stage: 'vjepa2', progress: 58, message: 'Encoding canonical face crop via MobileNetV3 → TRIBE v2 cortical basis...' });
+    onProgress({ stage: 'vjepa2', progress: 58, message: 'Evaluating presentation & expression...' });
   }
   const embedding = extractCanonicalFaceEmbedding(models.imageEmbedder, cv.canvas, cv.faceBBox);
   const modeWeights = projectEmbeddingToTribeModes(embedding, models.corticalModel);
@@ -2102,7 +2102,7 @@ export async function analyzePortraitLocally(input, meshData, onProgress = null)
   const potentialTier = classifyHaloTier(potentialScore10);
 
   if (onProgress) {
-    onProgress({ stage: 'tribev2', progress: 86, message: 'Projecting 20,484-vertex fsaverage5 cortical topography & 12-TR wave...' });
+    onProgress({ stage: 'tribev2', progress: 86, message: 'Simulating 3D brain response...' });
   }
   const { vertices, top_parcels, keyframes, timeline } = buildCorticalMapAndWave(
     meshData,
@@ -2123,15 +2123,15 @@ export async function analyzePortraitLocally(input, meshData, onProgress = null)
         : score10 < 7.5
           ? `${haloTier.label} — Solid Foundation, Sharper Polish Available`
           : score10 < 8.4
-            ? `${haloTier.label} — Strong Cortical Fluency & Poise`
+            ? `${haloTier.label} — Strong Visual Fluency & Poise`
             : `${haloTier.label} — Studio-Grade First-Impression Alignment`;
 
   const verdictSummary =
     controllableUpside >= 0.4
       ? `${weakestDomain.label} is your primary bottleneck (${Math.round(weakestDomain.score_100)}/100) while ${strongestDomain.label} leads (${Math.round(strongestDomain.score_100)}/100); fixing the top defects below unlocks up to +${controllableUpside.toFixed(1)} pts (${potentialScore10.toFixed(1)}/10 potential).`
-      : `${strongestDomain.label} leads (${Math.round(strongestDomain.score_100)}/100) with balanced execution across all 6 cortical networks (${potentialScore10.toFixed(1)}/10 ceiling).`;
+      : `${strongestDomain.label} leads (${Math.round(strongestDomain.score_100)}/100) with balanced execution across all 6 brain networks (${potentialScore10.toFixed(1)}/10 ceiling).`;
 
-  if (onProgress) onProgress({ stage: 'done', progress: 100, message: 'Cortical Halo audit complete.' });
+  if (onProgress) onProgress({ stage: 'done', progress: 100, message: 'Simulation complete.' });
 
   return {
     score_10: score10,
@@ -2165,7 +2165,7 @@ export async function analyzePortraitLocally(input, meshData, onProgress = null)
     tips,
     runtime: {
       device: 'webassembly-on-device',
-      engine: 'cortica-neural-v2',
+      engine: 'perception-neural-v2',
       models: ['mediapipe-face-landmarker-478', 'mediapipe-selfie-segmenter', 'mobilenet-v3-small', 'tribev2-fsaverage5-distilled'],
     },
   };
@@ -2226,13 +2226,13 @@ export function buildComparisonFromResults(resA, resB) {
   const liftDelta = Math.round(resB.treatment_lift_pct - resA.treatment_lift_pct);
 
   let winner = 'tie';
-  let verdictTitle = 'Closely Matched Cortical Halo Across Looks';
+  let verdictTitle = 'Closely Matched Impression Across Shots';
   if (scoreDelta >= 0.2 || (Math.abs(scoreDelta) < 0.2 && neuralDelta > 1.5)) {
     winner = 'B';
-    verdictTitle = 'Look B Unlocks a Stronger Life-Benefit Halo';
+    verdictTitle = 'Shot B Earns a Stronger First Impression';
   } else if (scoreDelta <= -0.2 || (Math.abs(scoreDelta) < 0.2 && neuralDelta < -1.5)) {
     winner = 'A';
-    verdictTitle = 'Look A Retains the Stronger Life-Benefit Halo';
+    verdictTitle = 'Shot A Retains the Stronger First Impression';
   }
 
   const dirSign = winner === 'A' ? -1 : 1;
@@ -2241,7 +2241,7 @@ export function buildComparisonFromResults(resA, resB) {
     lifeBenefitDeltas[0]
   );
 
-  const verdictSummary = `Look B vs Look A shifts Life-Benefit Halo by ${scoreDelta >= 0 ? '+' : ''}${scoreDelta.toFixed(1)} pts (${resA.halo_tier.label} → ${resB.halo_tier.label}, ${liftDelta >= 0 ? '+' : ''}${liftDelta}% receptivity lift), led by ${topGain.label} (${topGain.delta >= 0 ? '+' : ''}${topGain.delta.toFixed(1)} pts).`;
+  const verdictSummary = `Shot B vs Shot A shifts the rating by ${scoreDelta >= 0 ? '+' : ''}${scoreDelta.toFixed(1)} pts (${resA.halo_tier.label} → ${resB.halo_tier.label}, ${liftDelta >= 0 ? '+' : ''}${liftDelta}% receptivity), led by ${topGain.label} (${topGain.delta >= 0 ? '+' : ''}${topGain.delta.toFixed(1)} pts).`;
 
   const ma = resA.cv_analysis.metrics;
   const mb = resB.cv_analysis.metrics;
@@ -2249,60 +2249,60 @@ export function buildComparisonFromResults(resA, resB) {
 
   const gazeDiff = mb.gaze_directness - ma.gaze_directness;
   if (Math.abs(gazeDiff) >= 0.08) {
-    const better = gazeDiff > 0 ? 'Look B' : 'Look A';
+    const better = gazeDiff > 0 ? 'Shot B' : 'Shot A';
     drivers.push({
-      category: 'Gaze & Social Rapport',
-      title: `${better} locks stronger direct camera eye contact`,
-      body: `Lens gaze directness shifted ${Math.round(ma.gaze_directness * 100)}% → ${Math.round(mb.gaze_directness * 100)}% (${ma.gaze_deviation_deg}° → ${mb.gaze_deviation_deg}° off-lens), directly lifting pSTS/TPJ trust engagement.`,
-      target_roi: 'pSTS / TPJ · aIns',
-      measured: `Expression ${resA.cv_analysis.subscores.expression} → ${resB.cv_analysis.subscores.expression}`,
+      category: 'Eye Contact',
+      title: `${better} locks stronger direct eye contact`,
+      body: `Camera gaze directness shifted ${Math.round(ma.gaze_directness * 100)}% → ${Math.round(mb.gaze_directness * 100)}% (${ma.gaze_deviation_deg}° → ${mb.gaze_deviation_deg}° off-lens), lifting perceived trust.`,
+      target_roi: 'Trust Network',
+      measured: `Expression ${Math.round(resA.cv_analysis.subscores.expression)} → ${Math.round(resB.cv_analysis.subscores.expression)}`,
     });
   }
 
   const ovhDiff = ma.overhead_shadow_severity - mb.overhead_shadow_severity;
   if (Math.abs(ovhDiff) >= 0.08) {
-    const better = ovhDiff > 0 ? 'Look B' : 'Look A';
+    const better = ovhDiff > 0 ? 'Shot B' : 'Shot A';
     drivers.push({
-      category: 'Lighting & Orbital Clarity',
-      title: `${better} eliminates harsh overhead orbital shadows`,
-      body: `Orbital shadow severity shifted ${ma.overhead_shadow_severity.toFixed(2)} → ${mb.overhead_shadow_severity.toFixed(2)}, opening the eyes and cutting perceived fatigue.`,
-      target_roi: 'FFA / OFA · pSTS / TPJ',
-      measured: `Lighting ${resA.cv_analysis.subscores.lighting} → ${resB.cv_analysis.subscores.lighting}`,
+      category: 'Lighting',
+      title: `${better} removes harsh under-eye shadows`,
+      body: `Overhead shadow depth moved ${ma.overhead_shadow_severity.toFixed(2)} → ${mb.overhead_shadow_severity.toFixed(2)}, opening the eyes and reducing perceived fatigue.`,
+      target_roi: 'Face & Trust',
+      measured: `Lighting ${Math.round(resA.cv_analysis.subscores.lighting)} → ${Math.round(resB.cv_analysis.subscores.lighting)}`,
     });
   }
 
   const bgDiff = mb.bg_separation_score - ma.bg_separation_score;
   if (Math.abs(bgDiff) >= 7) {
-    const better = bgDiff > 0 ? 'Look B' : 'Look A';
+    const better = bgDiff > 0 ? 'Shot B' : 'Shot A';
     drivers.push({
-      category: 'Visual Fluency & Bokeh',
-      title: `${better} cuts competing background clutter`,
-      body: `Segmented background separation moved ${bgDiff >= 0 ? '+' : ''}${Math.round(bgDiff)} pts (${Math.round(ma.bg_separation_score)} → ${Math.round(mb.bg_separation_score)}, bokeh ${ma.bg_bokeh_ratio.toFixed(1)}× → ${mb.bg_bokeh_ratio.toFixed(1)}×), freeing V1–V4 attention.`,
-      target_roi: 'V1–V4 Selectivity · Salience',
-      measured: `Bg edge density ${ma.bg_edge_density.toFixed(3)} → ${mb.bg_edge_density.toFixed(3)}`,
+      category: 'Background',
+      title: `${better} cuts distracting background clutter`,
+      body: `Background separation moved ${bgDiff >= 0 ? '+' : ''}${Math.round(bgDiff)} pts (${Math.round(ma.bg_separation_score)} → ${Math.round(mb.bg_separation_score)}), keeping visual focus locked on your face.`,
+      target_roi: 'Visual Clarity',
+      measured: `Separation ${Math.round(ma.bg_separation_score)} → ${Math.round(mb.bg_separation_score)}`,
     });
   }
 
   const smileDiff = mb.smile_warmth - ma.smile_warmth;
   if (Math.abs(smileDiff) >= 0.12) {
-    const better = smileDiff > 0 ? 'Look B' : 'Look A';
+    const better = smileDiff > 0 ? 'Shot B' : 'Shot A';
     drivers.push({
-      category: 'Affective Warmth',
-      title: `${better} triggers stronger genuine warmth & lower tension`,
-      body: `Smile muscle engagement moved ${Math.round(ma.smile_warmth * 100)}% → ${Math.round(mb.smile_warmth * 100)}%, shifting ventral reward and approachability circuits.`,
-      target_roi: 'mOFC · pSTS / TPJ',
-      measured: `Warmth/Joy ${Math.round(resA.emotion_map[0].intensity_pct)}% → ${Math.round(resB.emotion_map[0].intensity_pct)}%`,
+      category: 'Expression',
+      title: `${better} conveys noticeably warmer approachability`,
+      body: `Natural smile warmth shifted ${Math.round(ma.smile_warmth * 100)}% → ${Math.round(mb.smile_warmth * 100)}%, increasing warmth and reducing guardedness.`,
+      target_roi: 'Warmth & Reward',
+      measured: `Warmth ${Math.round(resA.emotion_map[0].intensity_pct)}% → ${Math.round(resB.emotion_map[0].intensity_pct)}%`,
     });
   }
 
   if (drivers.length === 0) {
-    const better = scoreDelta >= 0 ? 'Look B' : 'Look A';
+    const better = scoreDelta >= 0 ? 'Shot B' : 'Shot A';
     drivers.push({
-      category: 'Ocular & Presentation Polish',
-      title: `${better} achieves stronger overall cortical fluency`,
-      body: `Ocular clarity (${ma.ocular_clarity_score} → ${mb.ocular_clarity_score}) and framing poise (${resA.cv_analysis.subscores.framing} → ${resB.cv_analysis.subscores.framing}) separate the two looks.`,
-      target_roi: 'FFA / OFA · dmPFC',
-      measured: `Presentation ${resA.presentation_score} → ${resB.presentation_score}`,
+      category: 'Sharpness & Framing',
+      title: `${better} achieves cleaner overall visual polish`,
+      body: `Eye sharpness (${Math.round(ma.ocular_clarity_score)} → ${Math.round(mb.ocular_clarity_score)}) and camera framing (${Math.round(resA.cv_analysis.subscores.framing)} → ${Math.round(resB.cv_analysis.subscores.framing)}) separate the two shots.`,
+      target_roi: 'Face & Poise',
+      measured: `Photo Quality ${Math.round(resA.presentation_score)} → ${Math.round(resB.presentation_score)}`,
     });
   }
 
@@ -2332,12 +2332,12 @@ export function buildComparisonFromResults(resA, resB) {
 
 export async function comparePortraitsLocally(fileA, fileB, meshData, onProgress = null) {
   const resA = await analyzePortraitLocally(fileA, meshData, (p) => {
-    if (onProgress) onProgress({ stage: `a_${p.stage}`, progress: Math.round(p.progress * 0.48), message: `Look A · ${p.message}` });
+    if (onProgress) onProgress({ stage: `a_${p.stage}`, progress: Math.round(p.progress * 0.48), message: `Shot A · ${p.message}` });
   });
   const resB = await analyzePortraitLocally(fileB, meshData, (p) => {
-    if (onProgress) onProgress({ stage: `b_${p.stage}`, progress: 50 + Math.round(p.progress * 0.48), message: `Look B · ${p.message}` });
+    if (onProgress) onProgress({ stage: `b_${p.stage}`, progress: 50 + Math.round(p.progress * 0.48), message: `Shot B · ${p.message}` });
   });
 
-  if (onProgress) onProgress({ stage: 'done', progress: 100, message: 'Cortical Halo contrast complete.' });
+  if (onProgress) onProgress({ stage: 'done', progress: 100, message: 'Comparison complete.' });
   return buildComparisonFromResults(resA, resB);
 }
